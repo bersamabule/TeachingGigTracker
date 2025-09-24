@@ -1,0 +1,334 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { 
+  insertCompanySchema, insertApplicationSchema, insertIncomeProjectionSchema, 
+  insertDocumentSchema, type ApplicationStatus
+} from "@shared/schema";
+import { z } from "zod";
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Companies routes
+  app.get("/api/companies", async (req, res) => {
+    try {
+      const companies = await storage.getAllCompanies();
+      res.json(companies);
+    } catch (error) {
+      console.error("Error fetching companies:", error);
+      res.status(500).json({ message: "Failed to fetch companies" });
+    }
+  });
+
+  app.post("/api/companies", async (req, res) => {
+    try {
+      const validatedData = insertCompanySchema.parse(req.body);
+      const company = await storage.createCompany(validatedData);
+      res.status(201).json(company);
+    } catch (error) {
+      console.error("Error creating company:", error);
+      res.status(400).json({ message: "Invalid company data" });
+    }
+  });
+
+  app.put("/api/companies/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const validatedData = insertCompanySchema.partial().parse(req.body);
+      const company = await storage.updateCompany(id, validatedData);
+      if (!company) {
+        return res.status(404).json({ message: "Company not found" });
+      }
+      res.json(company);
+    } catch (error) {
+      console.error("Error updating company:", error);
+      res.status(400).json({ message: "Invalid company data" });
+    }
+  });
+
+  app.delete("/api/companies/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteCompany(id);
+      if (!success) {
+        return res.status(404).json({ message: "Company not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting company:", error);
+      res.status(500).json({ message: "Failed to delete company" });
+    }
+  });
+
+  // Applications routes
+  app.get("/api/applications", async (req, res) => {
+    try {
+      // Mock user ID - in real implementation, get from session/auth
+      const userId = "default-user-id";
+      const { status } = req.query;
+      
+      let applications;
+      if (status && typeof status === 'string') {
+        applications = await storage.getApplicationsByStatus(userId, status as ApplicationStatus);
+      } else {
+        applications = await storage.getUserApplications(userId);
+      }
+      res.json(applications);
+    } catch (error) {
+      console.error("Error fetching applications:", error);
+      res.status(500).json({ message: "Failed to fetch applications" });
+    }
+  });
+
+  app.post("/api/applications", async (req, res) => {
+    try {
+      const validatedData = insertApplicationSchema.parse({
+        ...req.body,
+        userId: "default-user-id" // Mock user ID
+      });
+      const application = await storage.createApplication(validatedData);
+      res.status(201).json(application);
+    } catch (error) {
+      console.error("Error creating application:", error);
+      res.status(400).json({ message: "Invalid application data" });
+    }
+  });
+
+  app.put("/api/applications/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const validatedData = insertApplicationSchema.partial().parse(req.body);
+      const application = await storage.updateApplication(id, validatedData);
+      if (!application) {
+        return res.status(404).json({ message: "Application not found" });
+      }
+      res.json(application);
+    } catch (error) {
+      console.error("Error updating application:", error);
+      res.status(400).json({ message: "Invalid application data" });
+    }
+  });
+
+  app.delete("/api/applications/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteApplication(id);
+      if (!success) {
+        return res.status(404).json({ message: "Application not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting application:", error);
+      res.status(500).json({ message: "Failed to delete application" });
+    }
+  });
+
+  // Income projections routes
+  app.get("/api/income-projections", async (req, res) => {
+    try {
+      const userId = "default-user-id"; // Mock user ID
+      const projections = await storage.getUserIncomeProjections(userId);
+      res.json(projections);
+    } catch (error) {
+      console.error("Error fetching income projections:", error);
+      res.status(500).json({ message: "Failed to fetch income projections" });
+    }
+  });
+
+  app.post("/api/income-projections", async (req, res) => {
+    try {
+      const validatedData = insertIncomeProjectionSchema.parse({
+        ...req.body,
+        userId: "default-user-id" // Mock user ID
+      });
+      
+      // Calculate income based on inputs
+      const weeklyIncome = parseFloat(validatedData.hourlyRate) * validatedData.hoursPerWeek;
+      const monthlyIncome = weeklyIncome * 4.33; // Average weeks per month
+      const annualIncome = monthlyIncome * 12;
+      
+      // Apply commission if provided
+      const commissionRate = parseFloat(validatedData.commissionRate || '0');
+      const finalMonthlyIncome = monthlyIncome * (1 - commissionRate / 100);
+      const finalAnnualIncome = annualIncome * (1 - commissionRate / 100);
+      
+      const projectionData = {
+        ...validatedData,
+        calculatedMonthlyIncome: finalMonthlyIncome.toString(),
+        calculatedAnnualIncome: finalAnnualIncome.toString(),
+      };
+      
+      const projection = await storage.createIncomeProjection(projectionData);
+      res.status(201).json(projection);
+    } catch (error) {
+      console.error("Error creating income projection:", error);
+      res.status(400).json({ message: "Invalid projection data" });
+    }
+  });
+
+  // Dashboard stats route
+  app.get("/api/dashboard/stats", async (req, res) => {
+    try {
+      const userId = "default-user-id"; // Mock user ID
+      const stats = await storage.getDashboardStats(userId);
+      res.json(stats);
+    } catch (error) {
+      console.error("Error fetching dashboard stats:", error);
+      res.status(500).json({ message: "Failed to fetch dashboard stats" });
+    }
+  });
+
+  // Documents routes
+  app.get("/api/documents", async (req, res) => {
+    try {
+      const userId = "default-user-id"; // Mock user ID
+      const documents = await storage.getUserDocuments(userId);
+      res.json(documents);
+    } catch (error) {
+      console.error("Error fetching documents:", error);
+      res.status(500).json({ message: "Failed to fetch documents" });
+    }
+  });
+
+  app.post("/api/documents", async (req, res) => {
+    try {
+      const validatedData = insertDocumentSchema.parse({
+        ...req.body,
+        userId: "default-user-id" // Mock user ID
+      });
+      const document = await storage.createDocument(validatedData);
+      res.status(201).json(document);
+    } catch (error) {
+      console.error("Error creating document:", error);
+      res.status(400).json({ message: "Invalid document data" });
+    }
+  });
+
+  app.delete("/api/documents/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteDocument(id);
+      if (!success) {
+        return res.status(404).json({ message: "Document not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting document:", error);
+      res.status(500).json({ message: "Failed to delete document" });
+    }
+  });
+
+  // Seed initial companies data
+  app.post("/api/seed-companies", async (req, res) => {
+    try {
+      const seedCompanies = [
+        {
+          name: "AmazingTalker",
+          payRangeMin: "25",
+          payRangeMax: "45",
+          targetStudents: ["Chinese", "Asian", "Global"],
+          teachingFormat: "1-on-1",
+          requirements: "Self-set rates, heavy Asian market focus",
+          applicationUrl: "https://amazingtalker.com/teachers",
+          commissionRate: "0",
+          peakHours: "8:00-22:00 UTC+8",
+          pros: ["High pay rates", "Flexible scheduling", "Large student base"],
+          cons: ["Competitive market", "Need marketing skills"],
+          priorityScore: "9.5",
+          tier: 1
+        },
+        {
+          name: "Preply",
+          payRangeMin: "15",
+          payRangeMax: "50",
+          targetStudents: ["Global", "Asian"],
+          teachingFormat: "1-on-1",
+          requirements: "Global platform with Asian user base",
+          applicationUrl: "https://preply.com/en/teach",
+          commissionRate: "18",
+          peakHours: "Various timezones",
+          pros: ["Global reach", "Good support", "Established platform"],
+          cons: ["High commission", "Competitive"],
+          priorityScore: "9.0",
+          tier: 1
+        },
+        {
+          name: "Cafetalk",
+          payRangeMin: "15",
+          payRangeMax: "50",
+          targetStudents: ["Japanese", "Asian"],
+          teachingFormat: "1-on-1",
+          requirements: "150K Asian students, lesson-based system",
+          applicationUrl: "https://cafetalk.com/tutors",
+          commissionRate: "40",
+          peakHours: "9:00-23:00 JST",
+          pros: ["Large Asian market", "Flexible lessons", "Good pay"],
+          cons: ["High commission", "Japanese interface"],
+          priorityScore: "8.5",
+          tier: 1
+        },
+        {
+          name: "Skooli",
+          payRangeMin: "25",
+          payRangeMax: "25",
+          targetStudents: ["North American"],
+          teachingFormat: "1-on-1",
+          requirements: "Flat $25/hour rate",
+          applicationUrl: "https://www.skooli.com/online-tutoring-jobs",
+          commissionRate: "0",
+          peakHours: "16:00-22:00 EST",
+          pros: ["Guaranteed rate", "North American market"],
+          cons: ["Limited flexibility", "Specific requirements"],
+          priorityScore: "8.0",
+          tier: 1
+        },
+        {
+          name: "iTalki",
+          payRangeMin: "15",
+          payRangeMax: "35",
+          targetStudents: ["Global", "Chinese"],
+          teachingFormat: "1-on-1",
+          requirements: "Self-set rates, established platform",
+          applicationUrl: "https://www.italki.com/teachers",
+          commissionRate: "15",
+          peakHours: "Various",
+          pros: ["Established platform", "Global reach", "Lower commission"],
+          cons: ["Competitive", "Need to build reputation"],
+          priorityScore: "8.0",
+          tier: 2
+        },
+        {
+          name: "NorthStar American School",
+          payRangeMin: "20",
+          payRangeMax: "25",
+          targetStudents: ["Vietnamese"],
+          teachingFormat: "1-on-1, Small Groups",
+          requirements: "Vietnamese student focus, structured curriculum",
+          applicationUrl: "https://northstaramericanschool.com",
+          commissionRate: "0",
+          peakHours: "19:00-22:00 ICT",
+          pros: ["Good pay", "Structured", "Vietnamese market"],
+          cons: ["Limited market", "Specific curriculum"],
+          priorityScore: "7.5",
+          tier: 2
+        }
+      ];
+
+      for (const companyData of seedCompanies) {
+        try {
+          await storage.createCompany(companyData);
+        } catch (error) {
+          // Company might already exist, continue with others
+          console.log(`Company ${companyData.name} may already exist`);
+        }
+      }
+
+      res.json({ message: "Seed data created successfully" });
+    } catch (error) {
+      console.error("Error seeding companies:", error);
+      res.status(500).json({ message: "Failed to seed companies" });
+    }
+  });
+
+  const httpServer = createServer(app);
+  return httpServer;
+}

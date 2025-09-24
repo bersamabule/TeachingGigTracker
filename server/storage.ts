@@ -1,0 +1,305 @@
+import { 
+  users, companies, applications, incomeProjections, documents,
+  type User, type InsertUser, type Company, type InsertCompany, 
+  type Application, type InsertApplication, type ApplicationWithCompany,
+  type IncomeProjection, type InsertIncomeProjection, type Document, type InsertDocument,
+  type ApplicationStatus
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, sql } from "drizzle-orm";
+
+export interface IStorage {
+  // User methods
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  
+  // Company methods
+  getAllCompanies(): Promise<Company[]>;
+  getCompany(id: string): Promise<Company | undefined>;
+  createCompany(company: InsertCompany): Promise<Company>;
+  updateCompany(id: string, updates: Partial<InsertCompany>): Promise<Company | undefined>;
+  deleteCompany(id: string): Promise<boolean>;
+  
+  // Application methods
+  getUserApplications(userId: string): Promise<ApplicationWithCompany[]>;
+  getApplication(id: string): Promise<Application | undefined>;
+  createApplication(application: InsertApplication): Promise<Application>;
+  updateApplication(id: string, updates: Partial<InsertApplication>): Promise<Application | undefined>;
+  deleteApplication(id: string): Promise<boolean>;
+  getApplicationsByStatus(userId: string, status: ApplicationStatus): Promise<ApplicationWithCompany[]>;
+  
+  // Income projection methods
+  getUserIncomeProjections(userId: string): Promise<IncomeProjection[]>;
+  createIncomeProjection(projection: InsertIncomeProjection): Promise<IncomeProjection>;
+  updateIncomeProjection(id: string, updates: Partial<InsertIncomeProjection>): Promise<IncomeProjection | undefined>;
+  deleteIncomeProjection(id: string): Promise<boolean>;
+  
+  // Document methods
+  getUserDocuments(userId: string): Promise<Document[]>;
+  createDocument(document: InsertDocument): Promise<Document>;
+  deleteDocument(id: string): Promise<boolean>;
+  
+  // Analytics methods
+  getDashboardStats(userId: string): Promise<{
+    totalApplications: number;
+    responseRate: number;
+    activeInterviews: number;
+    projectedIncome: number;
+    pipelineStats: Record<ApplicationStatus, number>;
+  }>;
+}
+
+export class DatabaseStorage implements IStorage {
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
+    return user;
+  }
+
+  async getAllCompanies(): Promise<Company[]> {
+    return await db.select().from(companies).orderBy(desc(companies.priorityScore));
+  }
+
+  async getCompany(id: string): Promise<Company | undefined> {
+    const [company] = await db.select().from(companies).where(eq(companies.id, id));
+    return company || undefined;
+  }
+
+  async createCompany(insertCompany: InsertCompany): Promise<Company> {
+    const [company] = await db
+      .insert(companies)
+      .values([insertCompany])
+      .returning();
+    return company;
+  }
+
+  async updateCompany(id: string, updates: Partial<InsertCompany>): Promise<Company | undefined> {
+    const [company] = await db
+      .update(companies)
+      .set(updates)
+      .where(eq(companies.id, id))
+      .returning();
+    return company || undefined;
+  }
+
+  async deleteCompany(id: string): Promise<boolean> {
+    const result = await db.delete(companies).where(eq(companies.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getUserApplications(userId: string): Promise<ApplicationWithCompany[]> {
+    return await db
+      .select({
+        id: applications.id,
+        userId: applications.userId,
+        companyId: applications.companyId,
+        status: applications.status,
+        applicationDate: applications.applicationDate,
+        followUpDate: applications.followUpDate,
+        interviewDate: applications.interviewDate,
+        decisionDate: applications.decisionDate,
+        notes: applications.notes,
+        nextAction: applications.nextAction,
+        hourlyRate: applications.hourlyRate,
+        hoursPerWeek: applications.hoursPerWeek,
+        createdAt: applications.createdAt,
+        updatedAt: applications.updatedAt,
+        company: companies,
+      })
+      .from(applications)
+      .leftJoin(companies, eq(applications.companyId, companies.id))
+      .where(eq(applications.userId, userId))
+      .orderBy(desc(applications.updatedAt));
+  }
+
+  async getApplication(id: string): Promise<Application | undefined> {
+    const [application] = await db.select().from(applications).where(eq(applications.id, id));
+    return application || undefined;
+  }
+
+  async createApplication(insertApplication: InsertApplication): Promise<Application> {
+    const [application] = await db
+      .insert(applications)
+      .values({
+        ...insertApplication,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return application;
+  }
+
+  async updateApplication(id: string, updates: Partial<InsertApplication>): Promise<Application | undefined> {
+    const [application] = await db
+      .update(applications)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(applications.id, id))
+      .returning();
+    return application || undefined;
+  }
+
+  async deleteApplication(id: string): Promise<boolean> {
+    const result = await db.delete(applications).where(eq(applications.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getApplicationsByStatus(userId: string, status: ApplicationStatus): Promise<ApplicationWithCompany[]> {
+    return await db
+      .select({
+        id: applications.id,
+        userId: applications.userId,
+        companyId: applications.companyId,
+        status: applications.status,
+        applicationDate: applications.applicationDate,
+        followUpDate: applications.followUpDate,
+        interviewDate: applications.interviewDate,
+        decisionDate: applications.decisionDate,
+        notes: applications.notes,
+        nextAction: applications.nextAction,
+        hourlyRate: applications.hourlyRate,
+        hoursPerWeek: applications.hoursPerWeek,
+        createdAt: applications.createdAt,
+        updatedAt: applications.updatedAt,
+        company: companies,
+      })
+      .from(applications)
+      .leftJoin(companies, eq(applications.companyId, companies.id))
+      .where(and(eq(applications.userId, userId), eq(applications.status, status)))
+      .orderBy(desc(applications.updatedAt));
+  }
+
+  async getUserIncomeProjections(userId: string): Promise<IncomeProjection[]> {
+    return await db
+      .select()
+      .from(incomeProjections)
+      .where(eq(incomeProjections.userId, userId))
+      .orderBy(desc(incomeProjections.createdAt));
+  }
+
+  async createIncomeProjection(insertProjection: InsertIncomeProjection): Promise<IncomeProjection> {
+    const [projection] = await db
+      .insert(incomeProjections)
+      .values(insertProjection)
+      .returning();
+    return projection;
+  }
+
+  async updateIncomeProjection(id: string, updates: Partial<InsertIncomeProjection>): Promise<IncomeProjection | undefined> {
+    const [projection] = await db
+      .update(incomeProjections)
+      .set(updates)
+      .where(eq(incomeProjections.id, id))
+      .returning();
+    return projection || undefined;
+  }
+
+  async deleteIncomeProjection(id: string): Promise<boolean> {
+    const result = await db.delete(incomeProjections).where(eq(incomeProjections.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getUserDocuments(userId: string): Promise<Document[]> {
+    return await db
+      .select()
+      .from(documents)
+      .where(eq(documents.userId, userId))
+      .orderBy(desc(documents.createdAt));
+  }
+
+  async createDocument(insertDocument: InsertDocument): Promise<Document> {
+    const [document] = await db
+      .insert(documents)
+      .values(insertDocument)
+      .returning();
+    return document;
+  }
+
+  async deleteDocument(id: string): Promise<boolean> {
+    const result = await db.delete(documents).where(eq(documents.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getDashboardStats(userId: string): Promise<{
+    totalApplications: number;
+    responseRate: number;
+    activeInterviews: number;
+    projectedIncome: number;
+    pipelineStats: Record<ApplicationStatus, number>;
+  }> {
+    // Get total applications
+    const totalAppsResult = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(applications)
+      .where(eq(applications.userId, userId));
+    
+    const totalApplications = totalAppsResult[0]?.count || 0;
+
+    // Get pipeline stats
+    const pipelineResult = await db
+      .select({
+        status: applications.status,
+        count: sql<number>`count(*)`
+      })
+      .from(applications)
+      .where(eq(applications.userId, userId))
+      .groupBy(applications.status);
+
+    const pipelineStats = pipelineResult.reduce((acc, row) => {
+      acc[row.status] = row.count;
+      return acc;
+    }, {} as Record<ApplicationStatus, number>);
+
+    // Ensure all statuses are represented
+    const allStatuses: ApplicationStatus[] = ['not_started', 'applied', 'interview', 'accepted', 'rejected'];
+    allStatuses.forEach(status => {
+      if (!(status in pipelineStats)) {
+        pipelineStats[status] = 0;
+      }
+    });
+
+    // Calculate response rate
+    const responded = (pipelineStats.interview || 0) + (pipelineStats.accepted || 0) + (pipelineStats.rejected || 0);
+    const applied = (pipelineStats.applied || 0) + responded;
+    const responseRate = applied > 0 ? Math.round((responded / applied) * 100) : 0;
+
+    // Active interviews
+    const activeInterviews = pipelineStats.interview || 0;
+
+    // Get projected income from latest projections
+    const latestProjection = await db
+      .select()
+      .from(incomeProjections)
+      .where(eq(incomeProjections.userId, userId))
+      .orderBy(desc(incomeProjections.createdAt))
+      .limit(1);
+
+    const projectedIncome = latestProjection[0]?.calculatedMonthlyIncome 
+      ? parseFloat(latestProjection[0].calculatedMonthlyIncome) 
+      : 0;
+
+    return {
+      totalApplications,
+      responseRate,
+      activeInterviews,
+      projectedIncome,
+      pipelineStats,
+    };
+  }
+}
+
+export const storage = new DatabaseStorage();
