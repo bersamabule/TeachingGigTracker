@@ -43,7 +43,7 @@ export default function Calculator() {
     hourlyRate: 25,
     hoursPerWeek: 20,
     commissionRate: 15,
-    selectedCompanyId: "",
+    selectedCompanyId: "custom",
     scenarioType: "realistic",
   });
 
@@ -101,7 +101,7 @@ export default function Calculator() {
 
   const handleSaveProjection = () => {
     saveProjectionMutation.mutate({
-      companyId: calculator.selectedCompanyId || null,
+      companyId: (calculator.selectedCompanyId && calculator.selectedCompanyId !== "custom") ? calculator.selectedCompanyId : null,
       scenarioType: calculator.scenarioType,
       hourlyRate: calculator.hourlyRate.toString(),
       hoursPerWeek: calculator.hoursPerWeek,
@@ -166,12 +166,12 @@ export default function Calculator() {
                   <SelectValue placeholder="Select a company" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Custom Calculation</SelectItem>
-                  {companies?.map((company: any) => (
+                  <SelectItem value="custom">Custom Calculation</SelectItem>
+                  {Array.isArray(companies) ? companies.map((company: any) => (
                     <SelectItem key={company.id} value={company.id}>
                       {company.name} (${company.payRangeMin}-${company.payRangeMax}/hr)
                     </SelectItem>
-                  ))}
+                  )) : []}
                 </SelectContent>
               </Select>
             </div>

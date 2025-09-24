@@ -6,6 +6,7 @@ import {
   insertDocumentSchema, type ApplicationStatus
 } from "@shared/schema";
 import { z } from "zod";
+import bcrypt from "bcrypt";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Companies routes
@@ -220,6 +221,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Seed initial companies data
   app.post("/api/seed-companies", async (req, res) => {
     try {
+      // First ensure default user exists
+      try {
+        // Check if default user already exists
+        const existingUser = await storage.getUser("default-user-id");
+        if (!existingUser) {
+          const hashedPassword = await bcrypt.hash("demo123", 10); // Proper bcrypt hash for demo password
+          await storage.createUser({
+            id: "default-user-id",
+            username: "demo_user",
+            password: hashedPassword,
+            email: "demo@example.com",
+            fullName: "Demo User"
+          });
+          console.log("Default user created successfully");
+        } else {
+          console.log("Default user already exists");
+        }
+      } catch (error) {
+        console.error("Error creating default user:", error);
+        // Continue with companies even if user creation fails
+      }
+
       const seedCompanies = [
         {
           name: "AmazingTalker",
