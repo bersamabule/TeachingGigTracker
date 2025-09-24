@@ -1,0 +1,151 @@
+Online English Teaching Opportunities Management System - AI Agent Brief
+Project Overview
+Create a comprehensive web application for managing online English teaching job applications and opportunities. The system is designed for an experienced English teacher (7 years experience, specializing in Chinese middle school students and Indonesian students) seeking high-paying, one-on-one online teaching positions.
+
+Core Functionality Requirements
+1. Main Opportunities Dashboard
+Purpose: Central database of 18+ online teaching companies
+Key Features:
+Sortable/filterable table with company details
+Pay range visualization ($10-45/hour range)
+Student demographic tags (Chinese, Vietnamese, Indonesian, Japanese, Korean, Global)
+Teaching format indicators (1-on-1, small group, flexible)
+Requirements matching system
+Direct application links
+Peak hours display with timezone conversion
+Pros/cons expandable sections
+Commission calculator integration
+2. Application Tracking System
+Purpose: Project management for job applications
+Key Features:
+Kanban-style board with status columns: Not Started → Applied → Interview → Accepted/Rejected
+Timeline view with important dates
+Automated follow-up reminders
+Notes and action items per application
+Progress indicators and statistics
+Email/notification integration for deadlines
+3. Income Projection Calculator
+Purpose: Financial planning and goal setting
+Key Features:
+Interactive calculator with sliders for hours/rates
+Multiple scenario comparison (Conservative/Realistic/Optimistic)
+Commission deduction calculations
+Monthly/annual income projections
+Visual charts showing earning potential
+Goal tracking vs actual earnings
+Tax estimation tools
+4. Priority Matrix & Analytics
+Purpose: Strategic decision making
+Key Features:
+Scoring system visualization (Pay Potential + Market Match + Requirements Match)
+Radar charts for company comparison
+Recommended application order
+Success probability indicators
+Market analysis dashboard (Asian vs Global platforms)
+5. Resource Center
+Purpose: Application support materials
+Key Features:
+Document storage for resumes, certificates, teaching samples
+Template library for cover letters
+Interview preparation guides
+Teaching resource links
+Platform-specific application tips
+Data Structure Overview
+Companies Database Schema:
+- company_name (string)
+- pay_range_min/max (decimal)
+- target_students (array)
+- teaching_format (string)
+- requirements (text)
+- application_url (string)
+- commission_rate (decimal)
+- peak_hours (string)
+- pros/cons (array)
+- priority_score (decimal)
+- user_qualification_match (boolean)
+Application Tracking Schema:
+- company_id (foreign key)
+- application_date (date)
+- status (enum: not_started, applied, interview, accepted, rejected)
+- follow_up_date (date)
+- interview_date (date)
+- decision_date (date)
+- notes (text)
+- next_action (string)
+Income Projections Schema:
+- company_id (foreign key)
+- hourly_rate (decimal)
+- hours_per_week (integer)
+- commission_rate (decimal)
+- calculated_monthly_income (decimal)
+- calculated_annual_income (decimal)
+- scenario_type (enum: conservative, realistic, optimistic)
+Key Companies to Include
+Tier 1 (Premium - $20-45/hour):
+AmazingTalker - Self-set rates up to $45/hour, heavy Asian market
+Preply - $15-50/hour, global platform with Asian users
+Cafetalk - $15-50/hour, 150K Asian students
+Skooli - Flat $25/hour rate
+Tutored by Teachers - $36/hour (US market)
+Tier 2 (Excellent - $15-25/hour):
+PollyEnglish - Singapore-based, Asian market specialist
+NorthStar American School - Vietnamese students, $20-25/hour
+Seer English - Chinese students, up to $25 CAD/hour
+LingoAce - Up to $20/hour, Asian students
+iTalki - $15-35/hour self-set rates
+Tier 3 (Solid - $10-20/hour):
+QKids - $16-20/hour, Chinese students
+Lime English - $16-25/hour, Chinese students
+VIPX - $15-22/hour
+Engoo - $10-11/hour, Japanese students
+Twenix - $13-15/hour with bonuses
+[Additional companies from research included in CSV files]
+
+User Experience Requirements
+Dashboard Features:
+Quick Stats: Total applications, response rate, average expected income
+Action Items: Overdue follow-ups, upcoming interviews, application deadlines
+Visual Charts: Income projections, application pipeline, market analysis
+Progress Tracking: Monthly goals vs actual applications/interviews
+Mobile Responsiveness:
+Fully responsive design for mobile application management
+Touch-friendly interface for status updates
+Offline capability for viewing opportunities
+Export/Import Functions:
+CSV export for all data tables
+PDF reports for income projections
+Calendar integration for interviews/deadlines
+Email templates for follow-ups
+Technical Specifications
+Recommended Tech Stack:
+Frontend: React/Vue.js with responsive framework
+Backend: Node.js/Python with REST API
+Database: PostgreSQL for relational data
+Charts: Chart.js or D3.js for visualizations
+Authentication: Simple user auth for data persistence
+Hosting: Cloud deployment with data backup
+Performance Requirements:
+Fast loading times for opportunity browsing
+Real-time updates for application status
+Smooth animations for data visualizations
+Reliable data persistence and backup
+Success Metrics
+Application Management:
+Track application-to-interview conversion rates
+Monitor response times from companies
+Calculate cost-per-acquisition for successful placements
+Income Optimization:
+Compare projected vs actual earnings
+Identify highest-converting platforms
+Track hourly rate improvements over time
+Additional Context
+Target User Profile:
+Experience: 7 years teaching English
+Specialization: Chinese middle school students, Indonesian students (grade 5 to adult)
+Preference: One-on-one teaching, highest possible pay rates
+Goal: Systematic approach to maximizing income from multiple platforms
+Market Focus:
+Primary: Chinese, Vietnamese, Indonesian student markets
+Secondary: Japanese, Korean, and other Asian markets
+Teaching Style: Individual tutoring, conversation practice, test preparation
+This web application should serve as a comprehensive project management tool that transforms the job search process from overwhelming to organized, helping the user systematically approach high-value teaching opportunities while tracking progress and optimizing income potential.
