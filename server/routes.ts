@@ -7,6 +7,51 @@ import {
 } from "@shared/schema";
 import { z } from "zod";
 import bcrypt from "bcrypt";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
+
+// Configure multer for file uploads
+const uploadDir = path.join(process.cwd(), 'uploads');
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const storage_multer = multer.diskStorage({
+  destination: function (req, file, cb) {
+    cb(null, uploadDir);
+  },
+  filename: function (req, file, cb) {
+    // Generate unique filename with timestamp
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+  }
+});
+
+const upload = multer({ 
+  storage: storage_multer,
+  limits: {
+    fileSize: 10 * 1024 * 1024 // 10MB limit
+  },
+  fileFilter: function (req, file, cb) {
+    // Accept common document formats
+    const allowedTypes = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'text/plain',
+      'image/jpeg',
+      'image/png',
+      'image/gif'
+    ];
+    
+    if (allowedTypes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Invalid file type. Only PDF, DOC, DOCX, TXT, and image files are allowed.'));
+    }
+  }
+});
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Companies routes
@@ -190,16 +235,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/documents", async (req, res) => {
+  app.post("/api/documents", upload.single('file'), async (req, res) => {
     try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const { name, type } = req.body;
+      
+      if (!name || !type) {
+        return res.status(400).json({ message: "Name and type are required" });
+      }
+
       const validatedData = insertDocumentSchema.parse({
-        ...req.body,
+        name,
+        type,
+        filePath: `uploads/${req.file.filename}`,
+        fileSize: req.file.size,
         userId: "default-user-id" // Mock user ID
       });
+      
       const document = await storage.createDocument(validatedData);
       res.status(201).json(document);
     } catch (error) {
       console.error("Error creating document:", error);
+      
+      // Clean up uploaded file if database save fails
+      if (req.file) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch (unlinkError) {
+          console.error("Error cleaning up file:", unlinkError);
+        }
+      }
+      
+      if (error instanceof multer.MulterError) {
+        if (error.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({ message: "File too large. Maximum size is 10MB." });
+        }
+        return res.status(400).json({ message: error.message });
+      }
+      
       res.status(400).json({ message: "Invalid document data" });
     }
   });
@@ -207,14 +283,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.delete("/api/documents/:id", async (req, res) => {
     try {
       const { id } = req.params;
+      
+      // Get document first to clean up file
+      const documents = await storage.getUserDocuments("default-user-id");
+      const document = documents.find(doc => doc.id === id);
+      
       const success = await storage.deleteDocument(id);
       if (!success) {
         return res.status(404).json({ message: "Document not found" });
       }
+      
+      // Clean up physical file with normalized path
+      if (document && document.filePath) {
+        try {
+          // Normalize path by removing leading slashes
+          const normalizedPath = document.filePath.replace(/^\/+/, '');
+          const fullPath = path.join(process.cwd(), normalizedPath);
+          
+          // Security: Ensure the resolved path is within the uploads directory
+          const uploadsDir = path.join(process.cwd(), 'uploads');
+          if (!fullPath.startsWith(uploadsDir)) {
+            console.error("Attempted path traversal:", fullPath);
+            return res.status(400).json({ message: "Invalid file path" });
+          }
+          
+          if (fs.existsSync(fullPath)) {
+            fs.unlinkSync(fullPath);
+            console.log("Deleted file:", fullPath);
+          }
+        } catch (fileError) {
+          console.error("Error deleting file:", fileError);
+        }
+      }
+      
       res.status(204).send();
     } catch (error) {
       console.error("Error deleting document:", error);
       res.status(500).json({ message: "Failed to delete document" });
+    }
+  });
+
+  // Download route for serving uploaded files
+  app.get("/api/documents/:id/download", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const documents = await storage.getUserDocuments("default-user-id");
+      const document = documents.find(doc => doc.id === id);
+      
+      if (!document) {
+        return res.status(404).json({ message: "Document not found" });
+      }
+      
+      // Normalize path by removing leading slashes
+      const normalizedPath = document.filePath.replace(/^\/+/, '');
+      const fullPath = path.join(process.cwd(), normalizedPath);
+      
+      // Security: Ensure the resolved path is within the uploads directory
+      const uploadsDir = path.join(process.cwd(), 'uploads');
+      if (!fullPath.startsWith(uploadsDir)) {
+        console.error("Attempted path traversal:", fullPath);
+        return res.status(400).json({ message: "Invalid file path" });
+      }
+      
+      if (!fs.existsSync(fullPath)) {
+        return res.status(404).json({ message: "File not found on disk" });
+      }
+      
+      // Set appropriate headers for file download
+      res.setHeader('Content-Disposition', `attachment; filename="${document.name}"`);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      
+      // Stream the file
+      const fileStream = fs.createReadStream(fullPath);
+      fileStream.pipe(res);
+    } catch (error) {
+      console.error("Error downloading document:", error);
+      res.status(500).json({ message: "Failed to download document" });
     }
   });
 

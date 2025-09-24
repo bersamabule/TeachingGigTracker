@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 
 const documentTypes = [
   { id: "resume", label: "Resume", icon: FileText, color: "bg-blue-100 text-blue-600" },
@@ -144,15 +145,12 @@ export default function Resources() {
     queryKey: ['/api/documents'],
   });
 
-  // Mock upload mutation - in real app would handle file uploads
   const uploadDocumentMutation = useMutation({
     mutationFn: async (data: any) => {
-      // Simulate file upload
-      return new Promise((resolve) => {
-        setTimeout(() => resolve({ id: Date.now(), ...data }), 1000);
-      });
+      return await apiRequest('POST', '/api/documents', data);
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/documents'] });
       setIsUploadDialogOpen(false);
       toast({
         title: "Success",
@@ -163,6 +161,26 @@ export default function Resources() {
       toast({
         title: "Error",
         description: "Failed to upload document",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteDocumentMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return await apiRequest('DELETE', `/api/documents/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/documents'] });
+      toast({
+        title: "Success",
+        description: "Document deleted successfully",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to delete document",
         variant: "destructive",
       });
     },
@@ -179,13 +197,36 @@ export default function Resources() {
   const handleUpload = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    const file = formData.get('file') as File;
+    const name = formData.get('name') as string;
+    const type = formData.get('type') as string;
     
-    uploadDocumentMutation.mutate({
-      name: formData.get('name'),
-      type: formData.get('type'),
-      filePath: `/uploads/${formData.get('name')}`, // Mock path
-      fileSize: 1024 * 1024, // Mock size
-    });
+    if (!file) {
+      toast({
+        title: "Error",
+        description: "Please select a file to upload",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!name || !type) {
+      toast({
+        title: "Error", 
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Send FormData directly to support file upload
+    uploadDocumentMutation.mutate(formData);
+  };
+
+  const handleDeleteDocument = (id: string) => {
+    if (confirm("Are you sure you want to delete this document?")) {
+      deleteDocumentMutation.mutate(id);
+    }
   };
 
   return (
@@ -308,10 +349,22 @@ export default function Resources() {
                         </div>
                       </div>
                       <div className="flex space-x-2">
-                        <Button size="sm" variant="outline" data-testid={`button-download-${doc.id}`}>
+                        <Button 
+                          size="sm" 
+                          variant="outline" 
+                          onClick={() => window.open(`/api/documents/${doc.id}/download`, '_blank')}
+                          data-testid={`button-download-${doc.id}`}
+                        >
                           <Download className="h-4 w-4" />
                         </Button>
-                        <Button size="sm" variant="outline" className="text-destructive" data-testid={`button-delete-${doc.id}`}>
+                        <Button 
+                          size="sm" 
+                          variant="outline" 
+                          className="text-destructive" 
+                          onClick={() => handleDeleteDocument(doc.id)}
+                          disabled={deleteDocumentMutation.isPending}
+                          data-testid={`button-delete-${doc.id}`}
+                        >
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
