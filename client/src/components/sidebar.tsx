@@ -86,9 +86,6 @@ export default function Sidebar() {
   const { isSidebarOpen, closeSidebar } = useSidebar();
   const isMobile = useIsMobile();
 
-  // Debug logging
-  console.log('Sidebar render:', { isMobile, isSidebarOpen, shouldShowOverlay: isMobile && isSidebarOpen });
-
   return (
     <>
       {/* Mobile Overlay */}
@@ -96,7 +93,6 @@ export default function Sidebar() {
         <div 
           className="fixed inset-0 z-40 bg-black/50" 
           onClick={(e) => {
-            console.log('Overlay clicked!');
             e.preventDefault();
             e.stopPropagation();
             closeSidebar();

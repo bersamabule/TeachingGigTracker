@@ -528,7 +528,7 @@ export default function Applications() {
                   <Button 
                     type="button" 
                     variant="outline" 
-                    onClick={handleDialogClose}
+                    onClick={() => handleDialogClose(false)}
                     data-testid="button-cancel"
                   >
                     Cancel

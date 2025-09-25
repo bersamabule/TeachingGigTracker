@@ -387,7 +387,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!existingUser) {
           const hashedPassword = await bcrypt.hash("demo123", 10); // Proper bcrypt hash for demo password
           await storage.createUser({
-            id: "default-user-id",
             username: "demo_user",
             password: hashedPassword,
             email: "demo@example.com",
