@@ -202,10 +202,24 @@ export default function Applications() {
     }
   };
 
-  const handleDialogClose = () => {
-    setIsAddDialogOpen(false);
-    setEditingApplication(null);
-    form.reset();
+  const handleDialogClose = (open: boolean) => {
+    setIsAddDialogOpen(open);
+    if (!open) {
+      // Always clear editing state and reset form to default values when dialog closes
+      setEditingApplication(null);
+      form.reset({
+        companyId: "",
+        status: "not_started",
+        applicationDate: undefined,
+        followUpDate: undefined,
+        interviewDate: undefined,
+        decisionDate: undefined,
+        notes: "",
+        nextAction: "",
+        hourlyRate: "",
+        hoursPerWeek: "",
+      });
+    }
   };
 
   // Group applications by status for Kanban view
@@ -241,7 +255,7 @@ export default function Applications() {
               Add Application
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto mx-4 sm:mx-auto">
             <DialogHeader>
               <DialogTitle>
                 {editingApplication ? "Edit Application" : "Add New Application"}
@@ -297,7 +311,7 @@ export default function Applications() {
                   )}
                 />
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
                     name="applicationDate"
@@ -442,7 +456,7 @@ export default function Applications() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
                     name="hourlyRate"

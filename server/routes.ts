@@ -127,10 +127,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/applications", async (req, res) => {
     try {
-      const validatedData = insertApplicationSchema.parse({
+      // Convert ISO date strings to Date objects
+      const processedData = {
         ...req.body,
-        userId: "default-user-id" // Mock user ID
-      });
+        userId: "default-user-id", // Mock user ID
+        applicationDate: req.body.applicationDate ? new Date(req.body.applicationDate) : null,
+        followUpDate: req.body.followUpDate ? new Date(req.body.followUpDate) : null,
+        interviewDate: req.body.interviewDate ? new Date(req.body.interviewDate) : null,
+        decisionDate: req.body.decisionDate ? new Date(req.body.decisionDate) : null,
+      };
+      
+      const validatedData = insertApplicationSchema.parse(processedData);
       const application = await storage.createApplication(validatedData);
       res.status(201).json(application);
     } catch (error) {
@@ -142,7 +149,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/applications/:id", async (req, res) => {
     try {
       const { id } = req.params;
-      const validatedData = insertApplicationSchema.partial().parse(req.body);
+      
+      // Convert ISO date strings to Date objects for update
+      const processedData = { ...req.body };
+      if (req.body.applicationDate) processedData.applicationDate = new Date(req.body.applicationDate);
+      if (req.body.followUpDate) processedData.followUpDate = new Date(req.body.followUpDate);
+      if (req.body.interviewDate) processedData.interviewDate = new Date(req.body.interviewDate);
+      if (req.body.decisionDate) processedData.decisionDate = new Date(req.body.decisionDate);
+      
+      const validatedData = insertApplicationSchema.partial().parse(processedData);
       const application = await storage.updateApplication(id, validatedData);
       if (!application) {
         return res.status(404).json({ message: "Application not found" });

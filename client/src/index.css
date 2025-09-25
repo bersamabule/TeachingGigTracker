@@ -159,3 +159,44 @@
 .status-rejected {
   @apply bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300;
 }
+
+/* Mobile-specific improvements */
+@media (max-width: 768px) {
+  .kanban-column {
+    min-height: 400px;
+  }
+  
+  .kanban-card {
+    margin-bottom: 0.75rem;
+  }
+  
+  /* Touch-friendly buttons */
+  .nav-link {
+    @apply py-3 px-4 text-base;
+  }
+  
+  /* Compact form spacing */
+  .form-section {
+    @apply space-y-3;
+  }
+  
+  /* Better dialog sizing on mobile */
+  .dialog-mobile {
+    @apply max-w-[95vw] max-h-[85vh] m-2;
+  }
+  
+  /* Responsive table scrolling */
+  .table-container {
+    @apply overflow-x-auto;
+  }
+  
+  /* Mobile-friendly stats cards */
+  .stats-card {
+    @apply p-4;
+  }
+  
+  /* Touch-friendly interactive elements */
+  button, .button, [role="button"] {
+    @apply min-h-[44px] min-w-[44px];
+  }
+}
