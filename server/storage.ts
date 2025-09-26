@@ -9,7 +9,7 @@ import {
   type ApplicationStatus
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, lte, gte } from "drizzle-orm";
 
 export interface IStorage {
   // User methods
@@ -154,10 +154,27 @@ export class DatabaseStorage implements IStorage {
         updatedAt: new Date(),
       })
       .returning();
+    
+    // Automatically update goal progress for application creation
+    try {
+      await this.updateGoalsForEvent(
+        insertApplication.userId, 
+        'application_created', 
+        application.id, 
+        insertApplication.applicationDate || new Date()
+      );
+    } catch (error) {
+      console.error("Error updating goals for application creation:", error);
+      // Don't fail the application creation if goal update fails
+    }
+    
     return application;
   }
 
   async updateApplication(id: string, updates: Partial<InsertApplication>): Promise<Application | undefined> {
+    // Get the original application to compare changes
+    const originalApplication = await this.getApplication(id);
+    
     const [application] = await db
       .update(applications)
       .set({
@@ -166,6 +183,22 @@ export class DatabaseStorage implements IStorage {
       })
       .where(eq(applications.id, id))
       .returning();
+    
+    // Check if interview was scheduled (new interview date added)
+    if (application && originalApplication && updates.interviewDate && !originalApplication.interviewDate) {
+      try {
+        await this.updateGoalsForEvent(
+          application.userId,
+          'interview_scheduled',
+          application.id,
+          new Date(updates.interviewDate)
+        );
+      } catch (error) {
+        console.error("Error updating goals for interview scheduling:", error);
+        // Don't fail the update if goal update fails
+      }
+    }
+    
     return application || undefined;
   }
 
@@ -412,6 +445,44 @@ export class DatabaseStorage implements IStorage {
         triggerEvent,
         eventId,
       });
+  }
+
+  async findRelevantGoals(userId: string, goalType: string, eventDate: Date = new Date()): Promise<Goal[]> {
+    // Find active goals of the specified type that should be updated
+    const relevantGoals = await db
+      .select()
+      .from(goals)
+      .where(
+        and(
+          eq(goals.userId, userId),
+          eq(goals.type, goalType),
+          eq(goals.isCompleted, false),
+          lte(goals.startDate, eventDate),
+          gte(goals.endDate, eventDate)
+        )
+      );
+    
+    return relevantGoals;
+  }
+
+  async updateGoalsForEvent(userId: string, eventType: string, eventId: string, eventDate: Date = new Date()): Promise<void> {
+    // Map event types to goal types
+    const goalTypeMap: Record<string, string> = {
+      'application_created': 'applications',
+      'interview_scheduled': 'interviews',
+      'offer_received': 'offers'
+    };
+
+    const goalType = goalTypeMap[eventType];
+    if (!goalType) return;
+
+    // Find relevant goals to update
+    const relevantGoals = await this.findRelevantGoals(userId, goalType, eventDate);
+
+    // Update each relevant goal
+    for (const goal of relevantGoals) {
+      await this.updateGoalProgress(goal.id, 1, eventType, eventId);
+    }
   }
 
   // Achievement methods implementation
