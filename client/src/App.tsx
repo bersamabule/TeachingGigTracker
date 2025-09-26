@@ -7,6 +7,7 @@ import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import Companies from "@/pages/companies";
 import Applications from "@/pages/applications";
+import Goals from "@/pages/goals";
 import Calculator from "@/pages/calculator";
 import Analytics from "@/pages/analytics";
 import Resources from "@/pages/resources";
@@ -21,6 +22,7 @@ function Router() {
         <Route path="/dashboard" component={Dashboard} />
         <Route path="/companies" component={Companies} />
         <Route path="/applications" component={Applications} />
+        <Route path="/goals" component={Goals} />
         <Route path="/calculator" component={Calculator} />
         <Route path="/analytics" component={Analytics} />
         <Route path="/resources" component={Resources} />

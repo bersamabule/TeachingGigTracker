@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { GraduationCap, Home, Building2, CheckSquare, Calculator as CalculatorIcon, BarChart3, FolderOpen, User, X } from "lucide-react";
+import { GraduationCap, Home, Building2, CheckSquare, Target, Calculator as CalculatorIcon, BarChart3, FolderOpen, User, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
@@ -63,6 +63,11 @@ const navigation = [
     name: "Applications",
     href: "/applications",
     icon: CheckSquare,
+  },
+  {
+    name: "Goals",
+    href: "/goals",
+    icon: Target,
   },
   {
     name: "Income Calculator",
