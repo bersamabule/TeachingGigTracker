@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { 
   Clock, Send, AlertCircle, CheckCircle2, XCircle, 
-  Edit3, Trash2, ExternalLink
+  Edit3, Trash2, ExternalLink, Star, Target, TrendingUp, 
+  Users, Linkedin, Globe, UserCheck
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,10 @@ interface Application {
   nextAction?: string;
   hourlyRate?: string;
   hoursPerWeek?: number;
+  // Sales-focused pipeline fields
+  leadScore?: number;
+  source?: 'linkedin' | 'job_board' | 'referral' | 'company_website' | 'recruiter' | 'networking' | 'cold_outreach' | 'other';
+  priority?: 'low' | 'medium' | 'high' | 'critical';
 }
 
 interface KanbanBoardProps {
@@ -58,6 +63,40 @@ const statusConfig = {
     color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
     icon: XCircle,
   },
+};
+
+const priorityConfig = {
+  low: {
+    label: "Low",
+    color: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+    icon: Target,
+  },
+  medium: {
+    label: "Medium",
+    color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
+    icon: Target,
+  },
+  high: {
+    label: "High",
+    color: "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300",
+    icon: TrendingUp,
+  },
+  critical: {
+    label: "Critical",
+    color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
+    icon: AlertCircle,
+  },
+};
+
+const sourceConfig = {
+  linkedin: { label: "LinkedIn", icon: Linkedin },
+  job_board: { label: "Job Board", icon: Globe },
+  referral: { label: "Referral", icon: Users },
+  company_website: { label: "Company Site", icon: Globe },
+  recruiter: { label: "Recruiter", icon: UserCheck },
+  networking: { label: "Networking", icon: Users },
+  cold_outreach: { label: "Cold Outreach", icon: Send },
+  other: { label: "Other", icon: Target },
 };
 
 export default function KanbanBoard({ applications, onEdit, onDelete }: KanbanBoardProps) {
@@ -129,6 +168,45 @@ export default function KanbanBoard({ applications, onEdit, onDelete }: KanbanBo
                           <Trash2 className="h-3 w-3" />
                         </Button>
                       </div>
+                    </div>
+
+                    {/* Sales Pipeline Features */}
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center space-x-2">
+                        {/* Lead Score */}
+                        {app.leadScore !== undefined && app.leadScore > 0 && (
+                          <div className="flex items-center space-x-1">
+                            <Star className="w-3 h-3 text-yellow-500" />
+                            <span className="text-xs font-medium text-yellow-600">{app.leadScore}</span>
+                          </div>
+                        )}
+                        
+                        {/* Source */}
+                        {app.source && sourceConfig[app.source] && (() => {
+                          const SourceIcon = sourceConfig[app.source].icon;
+                          return (
+                            <div className="flex items-center space-x-1" title={sourceConfig[app.source].label}>
+                              <SourceIcon className="w-3 h-3 text-muted-foreground" />
+                              <span className="text-xs text-muted-foreground">{sourceConfig[app.source].label}</span>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                      
+                      {/* Priority Badge */}
+                      {app.priority && priorityConfig[app.priority] && (() => {
+                        const PriorityIcon = priorityConfig[app.priority].icon;
+                        return (
+                          <Badge 
+                            variant="secondary" 
+                            className={cn("text-xs px-2 py-0.5", priorityConfig[app.priority].color)}
+                            data-testid={`priority-${app.priority}`}
+                          >
+                            <PriorityIcon className="w-3 h-3 mr-1" />
+                            {priorityConfig[app.priority].label}
+                          </Badge>
+                        );
+                      })()}
                     </div>
                     
                     {app.hourlyRate && (

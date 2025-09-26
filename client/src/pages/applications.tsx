@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Calendar } from "@/components/ui/calendar";
@@ -14,7 +15,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { 
   Plus, Calendar as CalendarIcon, Clock, ExternalLink, Edit3, Trash2,
-  ArrowRight, CheckCircle2, XCircle, AlertCircle, Send
+  ArrowRight, CheckCircle2, XCircle, AlertCircle, Send, Star, 
+  Target, TrendingUp, Users, Linkedin, Globe, UserCheck
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -34,6 +36,10 @@ const applicationFormSchema = z.object({
   nextAction: z.string().optional(),
   hourlyRate: z.string().optional(),
   hoursPerWeek: z.string().optional(),
+  // Sales-focused pipeline fields
+  leadScore: z.string().optional().transform(val => val ? parseInt(val) : 0),
+  source: z.enum(["linkedin", "job_board", "referral", "company_website", "recruiter", "networking", "cold_outreach", "other"]).default("other"),
+  priority: z.enum(["low", "medium", "high", "critical"]).default("medium"),
 });
 
 type ApplicationFormData = z.infer<typeof applicationFormSchema>;
@@ -64,6 +70,40 @@ const statusConfig = {
     color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
     icon: XCircle,
   },
+};
+
+const priorityConfig = {
+  low: {
+    label: "Low",
+    color: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
+    icon: Target,
+  },
+  medium: {
+    label: "Medium",
+    color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
+    icon: Target,
+  },
+  high: {
+    label: "High",
+    color: "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300",
+    icon: TrendingUp,
+  },
+  critical: {
+    label: "Critical",
+    color: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
+    icon: AlertCircle,
+  },
+};
+
+const sourceConfig = {
+  linkedin: { label: "LinkedIn", icon: Linkedin },
+  job_board: { label: "Job Board", icon: Globe },
+  referral: { label: "Referral", icon: Users },
+  company_website: { label: "Company Site", icon: Globe },
+  recruiter: { label: "Recruiter", icon: UserCheck },
+  networking: { label: "Networking", icon: Users },
+  cold_outreach: { label: "Cold Outreach", icon: Send },
+  other: { label: "Other", icon: Target },
 };
 
 export default function Applications() {
@@ -104,6 +144,9 @@ export default function Applications() {
         decisionDate: data.decisionDate?.toISOString(),
         hourlyRate: data.hourlyRate || null,
         hoursPerWeek: data.hoursPerWeek ? parseInt(data.hoursPerWeek) : null,
+        leadScore: data.leadScore || 0,
+        source: data.source || 'other',
+        priority: data.priority || 'medium',
       });
     },
     onSuccess: () => {
@@ -135,6 +178,9 @@ export default function Applications() {
         decisionDate: data.updates.decisionDate?.toISOString(),
         hourlyRate: data.updates.hourlyRate || null,
         hoursPerWeek: data.updates.hoursPerWeek ? parseInt(data.updates.hoursPerWeek) : null,
+        leadScore: data.updates.leadScore !== undefined ? data.updates.leadScore : undefined,
+        source: data.updates.source,
+        priority: data.updates.priority,
       });
     },
     onSuccess: () => {
@@ -532,6 +578,87 @@ export default function Applications() {
                     </FormItem>
                   )}
                 />
+
+                {/* Sales-focused pipeline fields */}
+                <div className="border-t pt-4 space-y-4">
+                  <h4 className="text-sm font-medium text-muted-foreground">Sales Pipeline</h4>
+                  
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="leadScore"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Lead Score (0-100)</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="number"
+                              min="0"
+                              max="100"
+                              placeholder="50"
+                              {...field}
+                              data-testid="input-lead-score"
+                            />
+                          </FormControl>
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="source"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Lead Source</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                              <SelectTrigger data-testid="select-source">
+                                <SelectValue placeholder="Select source" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {Object.entries(sourceConfig).map(([key, config]) => (
+                                <SelectItem key={key} value={key}>
+                                  <div className="flex items-center space-x-2">
+                                    <config.icon className="w-4 h-4" />
+                                    <span>{config.label}</span>
+                                  </div>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="priority"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Priority</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                              <SelectTrigger data-testid="select-priority">
+                                <SelectValue placeholder="Select priority" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {Object.entries(priorityConfig).map(([key, config]) => (
+                                <SelectItem key={key} value={key}>
+                                  <div className="flex items-center space-x-2">
+                                    <config.icon className="w-4 h-4" />
+                                    <span>{config.label}</span>
+                                  </div>
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                </div>
 
                 <div className="flex justify-end space-x-2">
                   <Button 

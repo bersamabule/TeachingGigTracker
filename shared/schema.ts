@@ -14,6 +14,9 @@ export const users = pgTable("users", {
 
 export const applicationStatusEnum = pgEnum('application_status', ['not_started', 'applied', 'interview', 'accepted', 'rejected']);
 
+export const leadSourceEnum = pgEnum('lead_source', ['linkedin', 'job_board', 'referral', 'company_website', 'recruiter', 'networking', 'cold_outreach', 'other']);
+export const priorityEnum = pgEnum('priority', ['low', 'medium', 'high', 'critical']);
+
 export const goalTypeEnum = pgEnum('goal_type', ['applications', 'interviews', 'offers', 'income', 'activity', 'timeline']);
 export const goalPeriodEnum = pgEnum('goal_period', ['daily', 'weekly', 'monthly', 'quarterly', 'custom']);
 
@@ -48,6 +51,10 @@ export const applications = pgTable("applications", {
   nextAction: text("next_action"),
   hourlyRate: decimal("hourly_rate", { precision: 10, scale: 2 }),
   hoursPerWeek: integer("hours_per_week"),
+  // Sales-focused pipeline fields
+  leadScore: integer("lead_score").default(0), // 0-100 scoring system
+  source: leadSourceEnum("source").default('other'),
+  priority: priorityEnum("priority").default('medium'),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
