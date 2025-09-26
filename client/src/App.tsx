@@ -11,6 +11,7 @@ import Goals from "@/pages/goals";
 import Calculator from "@/pages/calculator";
 import Analytics from "@/pages/analytics";
 import Resources from "@/pages/resources";
+import Achievements from "@/pages/achievements";
 import Layout from "@/components/layout";
 import { SettingsProvider } from "@/contexts/settings-context";
 
@@ -25,6 +26,7 @@ function Router() {
         <Route path="/goals" component={Goals} />
         <Route path="/calculator" component={Calculator} />
         <Route path="/analytics" component={Analytics} />
+        <Route path="/achievements" component={Achievements} />
         <Route path="/resources" component={Resources} />
         <Route component={NotFound} />
       </Switch>

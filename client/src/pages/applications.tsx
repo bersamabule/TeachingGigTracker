@@ -24,6 +24,9 @@ import { queryClient } from "@/lib/queryClient";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useSettings } from "@/contexts/settings-context";
+import { triggerAchievementCheck } from "@/lib/achievement-triggers";
+import { Achievement } from "@shared/schema";
+import { AchievementSystem } from "@/components/achievements-system";
 
 const applicationFormSchema = z.object({
   companyId: z.string().min(1, "Company is required"),
@@ -109,6 +112,8 @@ const sourceConfig = {
 export default function Applications() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingApplication, setEditingApplication] = useState<any>(null);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [latestAchievement, setLatestAchievement] = useState<Achievement | null>(null);
   const { toast } = useToast();
   const { defaultApplicationStatus, compactView } = useSettings();
 
@@ -149,9 +154,40 @@ export default function Applications() {
         priority: data.priority || 'medium',
       });
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['/api/applications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
+      
+      // Trigger achievement checks after creating application
+      try {
+        // Wait for fresh data after invalidation
+        const updatedApplications = await queryClient.ensureQueryData({ queryKey: ['/api/applications'] }) as any[];
+        const existingAchievements = await queryClient.ensureQueryData({ queryKey: ['/api/achievements'] }) as Achievement[];
+        const stats = await queryClient.ensureQueryData({ queryKey: ['/api/dashboard/stats'] }) as any;
+        
+        if (updatedApplications) {
+          const newAchievements = await triggerAchievementCheck(
+            updatedApplications, 
+            existingAchievements || [],
+            undefined,
+            stats
+          );
+          
+          if (newAchievements.length > 0) {
+            queryClient.invalidateQueries({ queryKey: ['/api/achievements'] });
+            setLatestAchievement(newAchievements[0]);
+            setShowCelebration(true);
+            
+            toast({
+              title: "🎉 Achievement Unlocked!",
+              description: newAchievements[0].title,
+            });
+          }
+        }
+      } catch (error) {
+        console.error('Failed to check achievements:', error);
+      }
+      
       setIsAddDialogOpen(false);
       form.reset();
       toast({
@@ -804,6 +840,13 @@ export default function Applications() {
           );
         })}
       </div>
+
+      {/* Achievement Celebration Modal */}
+      <AchievementSystem 
+        showCelebration={showCelebration}
+        onCelebrationClose={() => setShowCelebration(false)}
+        latestAchievement={latestAchievement}
+      />
     </div>
   );
 }

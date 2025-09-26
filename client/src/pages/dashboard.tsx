@@ -10,6 +10,7 @@ import {
   Send, TrendingUp, Video, DollarSign, Plus, Search, Calculator, Download,
   ExternalLink, AlertCircle, Clock, FileText, CheckCircle, Calendar, Upload
 } from "lucide-react";
+import { AchievementProgress } from "@/components/achievements-system";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 
@@ -335,8 +336,8 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Income Projection & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Income Projection, Recent Activity & Achievements */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Income Projection */}
         <Card data-testid="income-projection-card">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
@@ -427,6 +428,9 @@ export default function Dashboard() {
             </Button>
           </CardContent>
         </Card>
+
+        {/* Achievements */}
+        <AchievementProgress />
       </div>
     </div>
   );
