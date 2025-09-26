@@ -1,8 +1,11 @@
 import { 
-  users, companies, applications, incomeProjections, documents,
+  users, companies, applications, incomeProjections, documents, goals, goalProgress, achievements,
   type User, type InsertUser, type Company, type InsertCompany, 
   type Application, type InsertApplication, type ApplicationWithCompany,
   type IncomeProjection, type InsertIncomeProjection, type Document, type InsertDocument,
+  type Goal, type InsertGoal, type GoalWithProgress,
+  type GoalProgress, type InsertGoalProgress,
+  type Achievement, type InsertAchievement,
   type ApplicationStatus
 } from "@shared/schema";
 import { db } from "./db";
@@ -39,6 +42,19 @@ export interface IStorage {
   getUserDocuments(userId: string): Promise<Document[]>;
   createDocument(document: InsertDocument): Promise<Document>;
   deleteDocument(id: string): Promise<boolean>;
+  
+  // Goals methods
+  getUserGoals(userId: string): Promise<Goal[]>;
+  getUserGoalsWithProgress(userId: string): Promise<GoalWithProgress[]>;
+  getGoal(id: string): Promise<Goal | undefined>;
+  createGoal(goal: InsertGoal): Promise<Goal>;
+  updateGoal(id: string, updates: Partial<InsertGoal>): Promise<Goal | undefined>;
+  deleteGoal(id: string): Promise<boolean>;
+  updateGoalProgress(goalId: string, incrementBy: number, triggerEvent?: string, eventId?: string): Promise<void>;
+  
+  // Achievement methods
+  getUserAchievements(userId: string): Promise<Achievement[]>;
+  createAchievement(achievement: InsertAchievement): Promise<Achievement>;
   
   // Analytics methods
   getDashboardStats(userId: string): Promise<{
@@ -299,6 +315,120 @@ export class DatabaseStorage implements IStorage {
       projectedIncome,
       pipelineStats,
     };
+  }
+
+  // Goals methods implementation
+  async getUserGoals(userId: string): Promise<Goal[]> {
+    return await db
+      .select()
+      .from(goals)
+      .where(eq(goals.userId, userId))
+      .orderBy(desc(goals.createdAt));
+  }
+
+  async getUserGoalsWithProgress(userId: string): Promise<GoalWithProgress[]> {
+    const userGoals = await this.getUserGoals(userId);
+    const goalsWithProgress: GoalWithProgress[] = [];
+    
+    for (const goal of userGoals) {
+      const progress = await db
+        .select()
+        .from(goalProgress)
+        .where(eq(goalProgress.goalId, goal.id))
+        .orderBy(desc(goalProgress.createdAt));
+      
+      goalsWithProgress.push({
+        ...goal,
+        progress
+      });
+    }
+    
+    return goalsWithProgress;
+  }
+
+  async getGoal(id: string): Promise<Goal | undefined> {
+    const [goal] = await db.select().from(goals).where(eq(goals.id, id));
+    return goal || undefined;
+  }
+
+  async createGoal(insertGoal: InsertGoal): Promise<Goal> {
+    const [goal] = await db
+      .insert(goals)
+      .values({
+        ...insertGoal,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return goal;
+  }
+
+  async updateGoal(id: string, updates: Partial<InsertGoal>): Promise<Goal | undefined> {
+    const [goal] = await db
+      .update(goals)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(goals.id, id))
+      .returning();
+    return goal || undefined;
+  }
+
+  async deleteGoal(id: string): Promise<boolean> {
+    // First delete related progress records
+    await db.delete(goalProgress).where(eq(goalProgress.goalId, id));
+    
+    // Then delete the goal
+    const result = await db.delete(goals).where(eq(goals.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async updateGoalProgress(goalId: string, incrementBy: number, triggerEvent?: string, eventId?: string): Promise<void> {
+    // Get current goal
+    const goal = await this.getGoal(goalId);
+    if (!goal) return;
+
+    const previousValue = parseFloat(goal.currentValue || '0');
+    const newValue = previousValue + incrementBy;
+
+    // Update goal's current value
+    await db
+      .update(goals)
+      .set({
+        currentValue: newValue.toString(),
+        isCompleted: newValue >= parseFloat(goal.targetValue),
+        updatedAt: new Date(),
+      })
+      .where(eq(goals.id, goalId));
+
+    // Record progress entry
+    await db
+      .insert(goalProgress)
+      .values({
+        goalId,
+        previousValue: previousValue.toString(),
+        newValue: newValue.toString(),
+        incrementBy: incrementBy.toString(),
+        triggerEvent,
+        eventId,
+      });
+  }
+
+  // Achievement methods implementation
+  async getUserAchievements(userId: string): Promise<Achievement[]> {
+    return await db
+      .select()
+      .from(achievements)
+      .where(eq(achievements.userId, userId))
+      .orderBy(desc(achievements.unlockedAt));
+  }
+
+  async createAchievement(insertAchievement: InsertAchievement): Promise<Achievement> {
+    const [achievement] = await db
+      .insert(achievements)
+      .values(insertAchievement)
+      .returning();
+    return achievement;
   }
 }
 

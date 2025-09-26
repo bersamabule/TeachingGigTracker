@@ -14,6 +14,9 @@ export const users = pgTable("users", {
 
 export const applicationStatusEnum = pgEnum('application_status', ['not_started', 'applied', 'interview', 'accepted', 'rejected']);
 
+export const goalTypeEnum = pgEnum('goal_type', ['applications', 'interviews', 'offers', 'income', 'activity', 'timeline']);
+export const goalPeriodEnum = pgEnum('goal_period', ['daily', 'weekly', 'monthly', 'quarterly', 'custom']);
+
 export const companies = pgTable("companies", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
@@ -72,11 +75,50 @@ export const documents = pgTable("documents", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const goals = pgTable("goals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  type: goalTypeEnum("type").notNull(),
+  period: goalPeriodEnum("period").notNull(),
+  targetValue: decimal("target_value", { precision: 10, scale: 2 }).notNull(),
+  currentValue: decimal("current_value", { precision: 10, scale: 2 }).notNull().default('0'),
+  startDate: timestamp("start_date").notNull(),
+  endDate: timestamp("end_date").notNull(),
+  isCompleted: boolean("is_completed").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const goalProgress = pgTable("goal_progress", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  goalId: varchar("goal_id").references(() => goals.id).notNull(),
+  previousValue: decimal("previous_value", { precision: 10, scale: 2 }).notNull(),
+  newValue: decimal("new_value", { precision: 10, scale: 2 }).notNull(),
+  incrementBy: decimal("increment_by", { precision: 10, scale: 2 }).notNull(),
+  triggerEvent: text("trigger_event"), // application_created, interview_scheduled, etc.
+  eventId: varchar("event_id"), // related application/interview ID
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const achievements = pgTable("achievements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id).notNull(),
+  badgeType: text("badge_type").notNull(), // speed_demon, researcher, goal_crusher, etc.
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  unlockedAt: timestamp("unlocked_at").defaultNow(),
+});
+
 // Relations
 export const userRelations = relations(users, ({ many }) => ({
   applications: many(applications),
   incomeProjections: many(incomeProjections),
   documents: many(documents),
+  goals: many(goals),
+  achievements: many(achievements),
 }));
 
 export const companyRelations = relations(companies, ({ many }) => ({
@@ -113,6 +155,28 @@ export const documentRelations = relations(documents, ({ one }) => ({
   }),
 }));
 
+export const goalRelations = relations(goals, ({ one, many }) => ({
+  user: one(users, {
+    fields: [goals.userId],
+    references: [users.id],
+  }),
+  progress: many(goalProgress),
+}));
+
+export const goalProgressRelations = relations(goalProgress, ({ one }) => ({
+  goal: one(goals, {
+    fields: [goalProgress.goalId],
+    references: [goals.id],
+  }),
+}));
+
+export const achievementRelations = relations(achievements, ({ one }) => ({
+  user: one(users, {
+    fields: [achievements.userId],
+    references: [users.id],
+  }),
+}));
+
 // Schemas for validation
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
@@ -140,6 +204,22 @@ export const insertDocumentSchema = createInsertSchema(documents).omit({
   createdAt: true,
 });
 
+export const insertGoalSchema = createInsertSchema(goals).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertGoalProgressSchema = createInsertSchema(goalProgress).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertAchievementSchema = createInsertSchema(achievements).omit({
+  id: true,
+  unlockedAt: true,
+});
+
 // Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -157,4 +237,16 @@ export type IncomeProjection = typeof incomeProjections.$inferSelect;
 export type InsertDocument = z.infer<typeof insertDocumentSchema>;
 export type Document = typeof documents.$inferSelect;
 
+export type InsertGoal = z.infer<typeof insertGoalSchema>;
+export type Goal = typeof goals.$inferSelect;
+export type GoalWithProgress = Goal & { progress: GoalProgress[] };
+
+export type InsertGoalProgress = z.infer<typeof insertGoalProgressSchema>;
+export type GoalProgress = typeof goalProgress.$inferSelect;
+
+export type InsertAchievement = z.infer<typeof insertAchievementSchema>;
+export type Achievement = typeof achievements.$inferSelect;
+
 export type ApplicationStatus = 'not_started' | 'applied' | 'interview' | 'accepted' | 'rejected';
+export type GoalType = 'applications' | 'interviews' | 'offers' | 'income' | 'activity' | 'timeline';
+export type GoalPeriod = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'custom';

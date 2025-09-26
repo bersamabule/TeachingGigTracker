@@ -3,7 +3,8 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
   insertCompanySchema, insertApplicationSchema, insertIncomeProjectionSchema, 
-  insertDocumentSchema, type ApplicationStatus
+  insertDocumentSchema, insertGoalSchema, insertAchievementSchema,
+  type ApplicationStatus
 } from "@shared/schema";
 import { z } from "zod";
 import bcrypt from "bcrypt";
@@ -374,6 +375,123 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error downloading document:", error);
       res.status(500).json({ message: "Failed to download document" });
+    }
+  });
+
+  // Goals routes
+  app.get("/api/goals", async (req, res) => {
+    try {
+      const userId = "default-user-id"; // Mock user ID
+      const { withProgress } = req.query;
+      
+      let goals;
+      if (withProgress === 'true') {
+        goals = await storage.getUserGoalsWithProgress(userId);
+      } else {
+        goals = await storage.getUserGoals(userId);
+      }
+      res.json(goals);
+    } catch (error) {
+      console.error("Error fetching goals:", error);
+      res.status(500).json({ message: "Failed to fetch goals" });
+    }
+  });
+
+  app.post("/api/goals", async (req, res) => {
+    try {
+      // Convert ISO date strings to Date objects
+      const processedData = {
+        ...req.body,
+        userId: "default-user-id", // Mock user ID
+        startDate: req.body.startDate ? new Date(req.body.startDate) : new Date(),
+        endDate: req.body.endDate ? new Date(req.body.endDate) : new Date(),
+      };
+      
+      const validatedData = insertGoalSchema.parse(processedData);
+      const goal = await storage.createGoal(validatedData);
+      res.status(201).json(goal);
+    } catch (error) {
+      console.error("Error creating goal:", error);
+      res.status(400).json({ message: "Invalid goal data" });
+    }
+  });
+
+  app.put("/api/goals/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      // Convert ISO date strings to Date objects for update
+      const processedData = { ...req.body };
+      if (req.body.startDate) processedData.startDate = new Date(req.body.startDate);
+      if (req.body.endDate) processedData.endDate = new Date(req.body.endDate);
+      
+      const validatedData = insertGoalSchema.partial().parse(processedData);
+      const goal = await storage.updateGoal(id, validatedData);
+      if (!goal) {
+        return res.status(404).json({ message: "Goal not found" });
+      }
+      res.json(goal);
+    } catch (error) {
+      console.error("Error updating goal:", error);
+      res.status(400).json({ message: "Invalid goal data" });
+    }
+  });
+
+  app.delete("/api/goals/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteGoal(id);
+      if (!success) {
+        return res.status(404).json({ message: "Goal not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting goal:", error);
+      res.status(500).json({ message: "Failed to delete goal" });
+    }
+  });
+
+  app.patch("/api/goals/:id/progress", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { incrementBy, triggerEvent, eventId } = req.body;
+      
+      if (typeof incrementBy !== 'number') {
+        return res.status(400).json({ message: "incrementBy must be a number" });
+      }
+      
+      await storage.updateGoalProgress(id, incrementBy, triggerEvent, eventId);
+      res.status(200).json({ message: "Goal progress updated successfully" });
+    } catch (error) {
+      console.error("Error updating goal progress:", error);
+      res.status(400).json({ message: "Failed to update goal progress" });
+    }
+  });
+
+  // Achievements routes
+  app.get("/api/achievements", async (req, res) => {
+    try {
+      const userId = "default-user-id"; // Mock user ID
+      const achievements = await storage.getUserAchievements(userId);
+      res.json(achievements);
+    } catch (error) {
+      console.error("Error fetching achievements:", error);
+      res.status(500).json({ message: "Failed to fetch achievements" });
+    }
+  });
+
+  app.post("/api/achievements", async (req, res) => {
+    try {
+      const validatedData = insertAchievementSchema.parse({
+        ...req.body,
+        userId: "default-user-id" // Mock user ID
+      });
+      
+      const achievement = await storage.createAchievement(validatedData);
+      res.status(201).json(achievement);
+    } catch (error) {
+      console.error("Error creating achievement:", error);
+      res.status(400).json({ message: "Invalid achievement data" });
     }
   });
 
