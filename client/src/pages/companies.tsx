@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/queryClient";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useSettings } from "@/contexts/settings-context";
 
 const companyFormSchema = z.object({
   name: z.string().min(1, "Company name is required"),
@@ -50,6 +51,19 @@ export default function Companies() {
   const [sortBy, setSortBy] = useState<string>("priority");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const { toast } = useToast();
+  const { formatCurrency, companySortBy } = useSettings();
+
+  // Update sortBy state when settings change
+  useEffect(() => {
+    const settingsToLocalMap: Record<string, string> = {
+      "tier": "priority",
+      "pay-high": "pay", 
+      "pay-low": "pay",
+      "market": "name",
+      "alphabetical": "name"
+    };
+    setSortBy(settingsToLocalMap[companySortBy] || "priority");
+  }, [companySortBy]);
 
   const { data: companies, isLoading } = useQuery({
     queryKey: ['/api/companies'],
@@ -101,15 +115,21 @@ export default function Companies() {
   }) : [];
 
   const sortedCompanies = [...filteredCompanies].sort((a: any, b: any) => {
-    switch (sortBy) {
-      case "priority":
-        return parseFloat(b.priorityScore || '0') - parseFloat(a.priorityScore || '0');
-      case "pay":
+    switch (companySortBy) {
+      case "tier":
+        return a.tier - b.tier;
+      case "pay-high":
         return parseFloat(b.payRangeMax || '0') - parseFloat(a.payRangeMax || '0');
-      case "name":
+      case "pay-low":
+        return parseFloat(a.payRangeMin || '0') - parseFloat(b.payRangeMin || '0');
+      case "market":
+        const aMarkets = Array.isArray(a.targetStudents) ? a.targetStudents.join(", ") : "";
+        const bMarkets = Array.isArray(b.targetStudents) ? b.targetStudents.join(", ") : "";
+        return aMarkets.localeCompare(bMarkets);
+      case "alphabetical":
         return a.name.localeCompare(b.name);
       default:
-        return 0;
+        return parseFloat(b.priorityScore || '0') - parseFloat(a.priorityScore || '0');
     }
   });
 
@@ -333,17 +353,15 @@ export default function Companies() {
                 <SelectItem value="3">Tier 3 - Solid</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={sortBy} onValueChange={setSortBy}>
-              <SelectTrigger className="w-40" data-testid="select-sort-by">
-                <ArrowUpDown className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Sort By" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="priority">Priority Score</SelectItem>
-                <SelectItem value="pay">Pay Range</SelectItem>
-                <SelectItem value="name">Company Name</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="text-sm text-muted-foreground">
+              Sorting by: {
+                companySortBy === "tier" ? "Tier" :
+                companySortBy === "pay-high" ? "Pay (High to Low)" :
+                companySortBy === "pay-low" ? "Pay (Low to High)" :
+                companySortBy === "market" ? "Target Market" :
+                "Alphabetical"
+              }
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -388,7 +406,7 @@ export default function Companies() {
                 <div className="flex items-center space-x-2">
                   <DollarSign className="w-4 h-4 text-green-600" />
                   <span className="font-semibold text-green-600" data-testid={`pay-range-${company.id}`}>
-                    ${company.payRangeMin}-${company.payRangeMax}/hour
+                    {formatCurrency(parseFloat(company.payRangeMin || '0'))}-{formatCurrency(parseFloat(company.payRangeMax || '0'))}/hour
                   </span>
                 </div>
 

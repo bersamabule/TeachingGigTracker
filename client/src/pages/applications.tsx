@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/queryClient";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useSettings } from "@/contexts/settings-context";
 
 const applicationFormSchema = z.object({
   companyId: z.string().min(1, "Company is required"),
@@ -69,6 +70,7 @@ export default function Applications() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingApplication, setEditingApplication] = useState<any>(null);
   const { toast } = useToast();
+  const { defaultApplicationStatus, compactView } = useSettings();
 
   const { data: applications, isLoading: applicationsLoading } = useQuery({
     queryKey: ['/api/applications'],
@@ -81,9 +83,16 @@ export default function Applications() {
   const form = useForm<ApplicationFormData>({
     resolver: zodResolver(applicationFormSchema),
     defaultValues: {
-      status: "not_started",
+      status: defaultApplicationStatus,
     },
   });
+
+  // Update form default status when settings change (preserve other field values)
+  useEffect(() => {
+    if (!editingApplication) {
+      form.setValue('status', defaultApplicationStatus, { shouldDirty: false });
+    }
+  }, [defaultApplicationStatus, editingApplication, form]);
 
   const createApplicationMutation = useMutation({
     mutationFn: async (data: ApplicationFormData) => {

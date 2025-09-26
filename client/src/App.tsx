@@ -11,6 +11,7 @@ import Calculator from "@/pages/calculator";
 import Analytics from "@/pages/analytics";
 import Resources from "@/pages/resources";
 import Layout from "@/components/layout";
+import { SettingsProvider } from "@/contexts/settings-context";
 
 function Router() {
   return (
@@ -32,10 +33,12 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <SettingsProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </SettingsProvider>
     </QueryClientProvider>
   );
 }

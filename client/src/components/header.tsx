@@ -1,9 +1,10 @@
-import { Bell, Moon, Sun, Settings, Menu } from "lucide-react";
+import { Bell, Moon, Sun, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSidebar } from "./sidebar";
+import { SettingsDialog } from "./settings-dialog";
 
 export default function Header() {
   const [isDark, setIsDark] = useState(false);
@@ -57,14 +58,9 @@ export default function Header() {
           >
             {isDark ? <Sun className="h-4 w-4 md:h-5 md:w-5" /> : <Moon className="h-4 w-4 md:h-5 md:w-5" />}
           </Button>
-          <Button 
-            variant="ghost" 
-            size="icon"
-            className="hidden sm:inline-flex"
-            data-testid="button-settings"
-          >
-            <Settings className="h-5 w-5" />
-          </Button>
+          <div className="hidden sm:inline-flex">
+            <SettingsDialog />
+          </div>
         </div>
       </div>
     </header>
