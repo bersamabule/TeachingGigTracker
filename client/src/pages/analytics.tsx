@@ -10,7 +10,7 @@ import {
 } from "recharts";
 import { 
   TrendingUp, Target, Clock, Building2, DollarSign, Users, 
-  Award, AlertTriangle, CheckCircle, Activity
+  Award, AlertTriangle, CheckCircle, Activity, Star, Zap
 } from "lucide-react";
 import { useState } from "react";
 
@@ -63,15 +63,92 @@ export default function Analytics() {
     queryKey: ['/api/companies'],
   });
 
-  const conversionRate = stats && stats.pipelineStats ? 
-    Math.round(((stats.pipelineStats.interview + stats.pipelineStats.accepted) / Math.max(1, stats.totalApplications)) * 100) : 0;
+  const conversionRate = (stats as any)?.pipelineStats ? 
+    Math.round((((stats as any).pipelineStats.interview + (stats as any).pipelineStats.accepted) / Math.max(1, (stats as any).totalApplications || 0)) * 100) : 0;
 
-  const successRate = stats && stats.pipelineStats ? 
-    Math.round((stats.pipelineStats.accepted / Math.max(1, stats.totalApplications)) * 100) : 0;
+  const successRate = (stats as any)?.pipelineStats ? 
+    Math.round(((stats as any).pipelineStats.accepted / Math.max(1, (stats as any).totalApplications || 0)) * 100) : 0;
 
   const averageTimeToResponse = 7; // Mock data - would calculate from actual data
   const targetMonthlyIncome = 4000;
-  const currentProjectedIncome = stats && stats.projectedIncome ? stats.projectedIncome : 0;
+  const currentProjectedIncome = (stats as any)?.projectedIncome || 0;
+
+  // Pipeline Analytics Calculations
+  const pipelineApps = Array.isArray(applications) ? applications : [];
+  
+  // Average Lead Score
+  const avgLeadScore = pipelineApps.length > 0 
+    ? Math.round(pipelineApps.reduce((sum: number, app: any) => sum + (app.leadScore || 0), 0) / pipelineApps.length)
+    : 0;
+
+  // Source Performance Analysis
+  const sourcePerformance = pipelineApps.reduce((acc: any, app: any) => {
+    const source = app.source || 'other';
+    if (!acc[source]) {
+      acc[source] = { total: 0, interviews: 0, accepted: 0 };
+    }
+    acc[source].total++;
+    if (app.status === 'interview' || app.status === 'accepted') acc[source].interviews++;
+    if (app.status === 'accepted') acc[source].accepted++;
+    return acc;
+  }, {});
+
+  const sourceData = Object.entries(sourcePerformance).map(([source, data]: [string, any]) => ({
+    source,
+    total: data.total,
+    interviews: data.interviews,
+    accepted: data.accepted,
+    conversionRate: data.total > 0 ? Math.round((data.interviews / data.total) * 100) : 0,
+    successRate: data.total > 0 ? Math.round((data.accepted / data.total) * 100) : 0,
+  }));
+
+  // Priority Performance Analysis
+  const priorityPerformance = pipelineApps.reduce((acc: any, app: any) => {
+    const priority = app.priority || 'low';
+    if (!acc[priority]) {
+      acc[priority] = { total: 0, interviews: 0, accepted: 0 };
+    }
+    acc[priority].total++;
+    if (app.status === 'interview' || app.status === 'accepted') acc[priority].interviews++;
+    if (app.status === 'accepted') acc[priority].accepted++;
+    return acc;
+  }, {});
+
+  const priorityData = Object.entries(priorityPerformance).map(([priority, data]: [string, any]) => ({
+    priority,
+    total: data.total,
+    interviews: data.interviews,
+    accepted: data.accepted,
+    conversionRate: data.total > 0 ? Math.round((data.interviews / data.total) * 100) : 0,
+    successRate: data.total > 0 ? Math.round((data.accepted / data.total) * 100) : 0,
+  }));
+
+  // Lead Score Performance Analysis
+  const leadScoreRanges = [
+    { range: '0-20', min: 0, max: 20 },
+    { range: '21-40', min: 21, max: 40 },
+    { range: '41-60', min: 41, max: 60 },
+    { range: '61-80', min: 61, max: 80 },
+    { range: '81-100', min: 81, max: 100 },
+  ];
+
+  const leadScoreData = leadScoreRanges.map(({ range, min, max }) => {
+    const rangeApps = pipelineApps.filter((app: any) => {
+      const score = app.leadScore || 0;
+      return score >= min && score <= max;
+    });
+    const interviews = rangeApps.filter((app: any) => app.status === 'interview' || app.status === 'accepted').length;
+    const accepted = rangeApps.filter((app: any) => app.status === 'accepted').length;
+    
+    return {
+      range,
+      total: rangeApps.length,
+      interviews,
+      accepted,
+      conversionRate: rangeApps.length > 0 ? Math.round((interviews / rangeApps.length) * 100) : 0,
+      successRate: rangeApps.length > 0 ? Math.round((accepted / rangeApps.length) * 100) : 0,
+    };
+  });
 
   return (
     <div data-testid="analytics-page">
@@ -171,6 +248,7 @@ export default function Analytics() {
       <Tabs defaultValue="performance" className="space-y-6">
         <TabsList>
           <TabsTrigger value="performance" data-testid="tab-performance">Performance</TabsTrigger>
+          <TabsTrigger value="pipeline" data-testid="tab-pipeline">Pipeline</TabsTrigger>
           <TabsTrigger value="market" data-testid="tab-market">Market Analysis</TabsTrigger>
           <TabsTrigger value="companies" data-testid="tab-companies">Company Insights</TabsTrigger>
           <TabsTrigger value="strategy" data-testid="tab-strategy">Strategy</TabsTrigger>
@@ -271,6 +349,195 @@ export default function Analytics() {
           </div>
         </TabsContent>
 
+        <TabsContent value="pipeline">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Pipeline KPIs */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Pipeline Overview</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-foreground">{avgLeadScore}</div>
+                    <div className="text-sm text-muted-foreground">Average Lead Score</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-foreground">{sourceData.length}</div>
+                    <div className="text-sm text-muted-foreground">Active Sources</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-foreground">
+                      {priorityData.find(p => p.priority === 'high')?.total || 0}
+                    </div>
+                    <div className="text-sm text-muted-foreground">High Priority Applications</div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Source Performance */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Source Effectiveness</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={250}>
+                  <BarChart data={sourceData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="source" />
+                    <YAxis />
+                    <Tooltip formatter={(value, name) => [`${value}%`, name === 'conversionRate' ? 'Conversion Rate' : 'Success Rate']} />
+                    <Bar dataKey="conversionRate" fill="hsl(var(--chart-1))" name="Conversion Rate" />
+                    <Bar dataKey="successRate" fill="hsl(var(--chart-2))" name="Success Rate" />
+                  </BarChart>
+                </ResponsiveContainer>
+                <div className="mt-4 space-y-2">
+                  {sourceData.map((source) => (
+                    <div key={source.source} className="text-sm flex justify-between">
+                      <span className="capitalize">{source.source.replace('_', ' ')}</span>
+                      <span>{source.total} apps, {source.conversionRate}% conv.</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Priority Analysis */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Priority Impact</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={250}>
+                  <BarChart data={priorityData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="priority" />
+                    <YAxis />
+                    <Tooltip formatter={(value, name) => [`${value}%`, name === 'conversionRate' ? 'Conversion Rate' : 'Success Rate']} />
+                    <Bar dataKey="conversionRate" fill="hsl(var(--chart-3))" name="Conversion Rate" />
+                    <Bar dataKey="successRate" fill="hsl(var(--chart-4))" name="Success Rate" />
+                  </BarChart>
+                </ResponsiveContainer>
+                <div className="mt-4 space-y-2">
+                  {priorityData.map((priority) => (
+                    <div key={priority.priority} className="text-sm flex justify-between">
+                      <span className="capitalize">{priority.priority} Priority</span>
+                      <span>{priority.total} apps, {priority.successRate}% success</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Lead Score Analysis */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Lead Quality Analysis</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={leadScoreData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="range" />
+                    <YAxis />
+                    <Tooltip formatter={(value, name) => [
+                      `${value}${name === 'total' ? ' applications' : '%'}`, 
+                      name === 'total' ? 'Total Applications' : 
+                      name === 'conversionRate' ? 'Conversion Rate' : 'Success Rate'
+                    ]} />
+                    <Bar dataKey="total" fill="hsl(var(--chart-1))" name="Total Applications" />
+                    <Bar dataKey="conversionRate" fill="hsl(var(--chart-2))" name="Conversion Rate" />
+                    <Bar dataKey="successRate" fill="hsl(var(--chart-3))" name="Success Rate" />
+                  </BarChart>
+                </ResponsiveContainer>
+                <div className="mt-4 grid grid-cols-2 md:grid-cols-5 gap-4">
+                  {leadScoreData.map((range) => (
+                    <div key={range.range} className="text-center p-3 bg-muted rounded-lg">
+                      <div className="font-medium">{range.range}</div>
+                      <div className="text-sm text-muted-foreground">{range.total} apps</div>
+                      <div className="text-sm font-medium">{range.successRate}% success</div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Pipeline Insights */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <Target className="w-5 h-5 mr-2" />
+                  Pipeline Insights
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Best Source Insight */}
+                {sourceData.length > 0 && (() => {
+                  const bestSource = sourceData.reduce((best, current) => 
+                    current.successRate > best.successRate ? current : best, sourceData[0]);
+                  return (
+                    <div className="p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                      <div className="flex items-start space-x-3">
+                        <CheckCircle className="w-5 h-5 text-green-600 mt-0.5" />
+                        <div>
+                          <div className="font-medium text-green-900 dark:text-green-100">
+                            Best Performing Source: {bestSource.source.replace('_', ' ')}
+                          </div>
+                          <div className="text-sm text-green-700 dark:text-green-300">
+                            {bestSource.successRate}% success rate from {bestSource.total} applications. Focus your efforts here.
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+                
+                {/* Lead Score Insight */}
+                {avgLeadScore > 0 && (
+                  <div className="p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+                    <div className="flex items-start space-x-3">
+                      <Star className="w-5 h-5 text-blue-600 mt-0.5" />
+                      <div>
+                        <div className="font-medium text-blue-900 dark:text-blue-100">
+                          Lead Quality: {avgLeadScore > 70 ? 'Excellent' : avgLeadScore > 50 ? 'Good' : 'Needs Improvement'}
+                        </div>
+                        <div className="text-sm text-blue-700 dark:text-blue-300">
+                          Average lead score of {avgLeadScore}/100. {avgLeadScore < 60 ? 'Focus on higher-quality opportunities' : 'Keep targeting quality leads'}.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Priority Strategy Insight */}
+                {priorityData.length > 0 && (() => {
+                  const highPriority = priorityData.find(p => p.priority === 'high');
+                  const lowPriority = priorityData.find(p => p.priority === 'low');
+                  const shouldFocusOnHighPriority = highPriority && lowPriority && 
+                    highPriority.successRate > lowPriority.successRate;
+                  
+                  return shouldFocusOnHighPriority ? (
+                    <div className="p-4 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg">
+                      <div className="flex items-start space-x-3">
+                        <Zap className="w-5 h-5 text-orange-600 mt-0.5" />
+                        <div>
+                          <div className="font-medium text-orange-900 dark:text-orange-100">
+                            Priority Strategy Working
+                          </div>
+                          <div className="text-sm text-orange-700 dark:text-orange-300">
+                            High priority applications show {highPriority?.successRate}% success vs {lowPriority?.successRate}% for low priority. Continue prioritizing!
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null;
+                })()}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
         <TabsContent value="market">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Market Performance */}
@@ -359,7 +626,7 @@ export default function Analytics() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
-                  {companies?.slice(0, 5).map((company: any, index: number) => (
+                  {(Array.isArray(companies) ? companies : []).slice(0, 5).map((company: any, index: number) => (
                     <div key={company.id} className="flex items-center justify-between p-3 bg-muted rounded-lg">
                       <div>
                         <div className="font-medium">{company.name}</div>
@@ -480,11 +747,11 @@ export default function Analytics() {
                 <div>
                   <div className="flex justify-between text-sm font-medium mb-2">
                     <span>Application Target</span>
-                    <span>{stats?.totalApplications || 0} / 50</span>
+                    <span>{(stats as any)?.totalApplications || 0} / 50</span>
                   </div>
-                  <Progress value={((stats?.totalApplications || 0) / 50) * 100} />
+                  <Progress value={(((stats as any)?.totalApplications || 0) / 50) * 100} />
                   <div className="text-xs text-muted-foreground mt-1">
-                    {Math.round(((stats?.totalApplications || 0) / 50) * 100)}% of monthly target
+                    {Math.round((((stats as any)?.totalApplications || 0) / 50) * 100)}% of monthly target
                   </div>
                 </div>
                 
