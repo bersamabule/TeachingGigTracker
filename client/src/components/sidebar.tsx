@@ -186,7 +186,13 @@ export default function Sidebar() {
 }
 
 function UserProfile() {
-  const { data: user, isLoading } = useQuery({ 
+  const { data: user, isLoading } = useQuery<{
+    id: string;
+    email?: string;
+    firstName?: string;
+    lastName?: string;
+    profileImageUrl?: string;
+  }>({ 
     queryKey: ['/api/auth/user']
   });
 
