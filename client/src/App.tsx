@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
+import { useWebSocket } from "@/hooks/useWebSocket";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import Companies from "@/pages/companies";
@@ -18,7 +19,10 @@ import Layout from "@/components/layout";
 import { SettingsProvider } from "@/contexts/settings-context";
 
 function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
+  
+  // Establish WebSocket connection for authenticated users
+  const { isConnected } = useWebSocket(user?.id || null);
 
   // Show landing page for non-authenticated users or while loading
   if (isLoading || !isAuthenticated) {

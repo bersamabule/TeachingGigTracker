@@ -1,7 +1,8 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./replitAuth";
+import { setupAuth, isAuthenticated, getSession } from "./replitAuth";
 import { 
   insertCompanySchema, insertApplicationSchema, insertIncomeProjectionSchema, 
   insertDocumentSchema, insertGoalSchema, insertAchievementSchema,
@@ -700,5 +701,116 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   const httpServer = createServer(app);
+  
+  // Setup WebSocket server for real-time updates with secure authentication
+  const wss = new WebSocketServer({ 
+    server: httpServer, 
+    path: '/ws',
+    verifyClient: (info, cb) => {
+      // Properly validate session before WebSocket upgrade
+      const sessionMiddleware = getSession();
+      
+      // Create mock response for session parsing
+      const mockRes = {
+        cookie: () => {},
+        setHeader: () => {},
+        getHeader: () => null,
+        status: () => mockRes,
+        json: () => mockRes,
+        end: () => {},
+      };
+      
+      try {
+        sessionMiddleware(info.req as any, mockRes as any, (err) => {
+          if (err) {
+            console.log('WebSocket auth failed - session middleware error:', err);
+            return cb(false, 401, 'Authentication failed');
+          }
+          
+          const session = (info.req as any).session;
+          if (!session || !session.passport || !session.passport.user) {
+            console.log('WebSocket auth failed - no valid session');
+            return cb(false, 401, 'Authentication required');
+          }
+          
+          const user = session.passport.user;
+          if (!user || !user.claims || !user.claims.sub) {
+            console.log('WebSocket auth failed - invalid user claims');
+            return cb(false, 401, 'Invalid session data');
+          }
+          
+          // Store user ID in the request for later use
+          (info.req as any).userId = user.claims.sub;
+          console.log(`WebSocket pre-auth verified for user: ${user.claims.sub}`);
+          return cb(true);
+        });
+      } catch (error) {
+        console.log('WebSocket auth failed - middleware exception:', error);
+        return cb(false, 500, 'Authentication error');
+      }
+    }
+  });
+  
+  // Store connected clients with their user IDs
+  const clients = new Map<string, Set<WebSocket>>();
+  
+  wss.on('connection', (ws: WebSocket, req) => {
+    // User is already authenticated via verifyClient
+    const userId = (req as any).userId;
+    console.log(`WebSocket client connected and authenticated for user: ${userId}`);
+    
+    // Add client to user's connection set
+    if (!clients.has(userId)) {
+      clients.set(userId, new Set());
+    }
+    clients.get(userId)!.add(ws);
+    
+    // Send confirmation
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ 
+        type: 'auth_success',
+        userId: userId 
+      }));
+    }
+    
+    ws.on('message', (message) => {
+      try {
+        const data = JSON.parse(message.toString());
+        // Handle other message types here if needed in the future
+        console.log('WebSocket message received:', data.type);
+      } catch (error) {
+        console.error('Error parsing WebSocket message:', error);
+      }
+    });
+    
+    ws.on('close', () => {
+      if (userId && clients.has(userId)) {
+        clients.get(userId)!.delete(ws);
+        if (clients.get(userId)!.size === 0) {
+          clients.delete(userId);
+        }
+      }
+      console.log(`WebSocket client disconnected for user: ${userId}`);
+    });
+    
+    ws.on('error', (error) => {
+      console.error('WebSocket error:', error);
+    });
+  });
+  
+  // Export broadcast function for use in other modules
+  global.broadcastToUser = (userId: string, data: any) => {
+    if (clients.has(userId)) {
+      const userClients = clients.get(userId)!;
+      const message = JSON.stringify(data);
+      
+      userClients.forEach((client) => {
+        if (client.readyState === WebSocket.OPEN) {
+          client.send(message);
+        }
+      });
+    }
+  };
+  
   return httpServer;
 }

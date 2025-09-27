@@ -12,6 +12,11 @@ import { db } from "./db";
 import { eq, and, desc, sql, lte, gte, or, ilike } from "drizzle-orm";
 import { cacheService } from "./cache";
 
+// Global broadcast function for real-time updates
+declare global {
+  var broadcastToUser: (userId: string, data: any) => void;
+}
+
 export interface IStorage {
   // User methods (for Replit Auth compatibility)
   getUser(id: string): Promise<User | undefined>;
@@ -155,6 +160,14 @@ export class DatabaseStorage implements IStorage {
     cacheService.invalidateAnalyticsData(insertCompany.userId);
     cacheService.invalidateDashboardStats(insertCompany.userId);
     
+    // Broadcast real-time update
+    if (global.broadcastToUser) {
+      global.broadcastToUser(insertCompany.userId, {
+        type: 'company_created',
+        data: company
+      });
+    }
+    
     return company;
   }
 
@@ -169,6 +182,14 @@ export class DatabaseStorage implements IStorage {
     if (company) {
       cacheService.invalidateAnalyticsData(userId);
       cacheService.invalidateDashboardStats(userId);
+      
+      // Broadcast real-time update
+      if (global.broadcastToUser) {
+        global.broadcastToUser(userId, {
+          type: 'company_updated',
+          data: company
+        });
+      }
     }
     
     return company || undefined;
@@ -183,6 +204,14 @@ export class DatabaseStorage implements IStorage {
       // Invalidate analytics and dashboard cache for user (company deletion affects both)
       cacheService.invalidateAnalyticsData(userId);
       cacheService.invalidateDashboardStats(userId);
+      
+      // Broadcast real-time update
+      if (global.broadcastToUser) {
+        global.broadcastToUser(userId, {
+          type: 'company_deleted',
+          data: { id }
+        });
+      }
     }
     
     return (result.rowCount ?? 0) > 0;
@@ -249,6 +278,14 @@ export class DatabaseStorage implements IStorage {
     cacheService.invalidateDashboardStats(insertApplication.userId);
     cacheService.invalidateAnalyticsData(insertApplication.userId);
     
+    // Broadcast real-time update
+    if (global.broadcastToUser) {
+      global.broadcastToUser(insertApplication.userId, {
+        type: 'application_created',
+        data: application
+      });
+    }
+    
     return application;
   }
 
@@ -284,6 +321,14 @@ export class DatabaseStorage implements IStorage {
     if (application) {
       cacheService.invalidateDashboardStats(application.userId);
       cacheService.invalidateAnalyticsData(application.userId);
+      
+      // Broadcast real-time update
+      if (global.broadcastToUser) {
+        global.broadcastToUser(application.userId, {
+          type: 'application_updated',
+          data: application
+        });
+      }
     }
     
     return application || undefined;
@@ -298,6 +343,14 @@ export class DatabaseStorage implements IStorage {
       // Invalidate cache for user
       cacheService.invalidateDashboardStats(current.userId);
       cacheService.invalidateAnalyticsData(current.userId);
+      
+      // Broadcast real-time update
+      if (global.broadcastToUser) {
+        global.broadcastToUser(current.userId, {
+          type: 'application_deleted',
+          data: { id: current.id }
+        });
+      }
     }
     
     return (result.rowCount ?? 0) > 0;

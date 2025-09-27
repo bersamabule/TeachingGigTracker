@@ -102,10 +102,10 @@ export default function Companies() {
     mutationFn: async (data: CompanyFormData) => {
       return await apiRequest('POST', '/api/companies', {
         ...data,
-        payRangeMin: data.payRangeMin,
-        payRangeMax: data.payRangeMax,
-        commissionRate: data.commissionRate || "0",
-        priorityScore: data.priorityScore || "5.0",
+        payRangeMin: parseFloat(data.payRangeMin),
+        payRangeMax: parseFloat(data.payRangeMax),
+        commissionRate: parseFloat(data.commissionRate || "0"),
+        priorityScore: parseFloat(data.priorityScore || "5.0"),
       });
     },
     onSuccess: () => {
