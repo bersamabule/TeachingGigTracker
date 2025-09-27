@@ -1,5 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +28,7 @@ import { useSettings } from "@/contexts/settings-context";
 import { triggerAchievementCheck } from "@/lib/achievement-triggers";
 import { Achievement } from "@shared/schema";
 import { AchievementSystem } from "@/components/achievements-system";
+import KanbanBoard from "@/components/kanban-board";
 
 const applicationFormSchema = z.object({
   companyId: z.string().min(1, "Company is required"),
@@ -114,7 +115,7 @@ export default function Applications() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingApplication, setEditingApplication] = useState<any>(null);
   const [showCelebration, setShowCelebration] = useState(false);
-  const [latestAchievement, setLatestAchievement] = useState<Achievement | null>(null);
+  const [latestAchievement, setLatestAchievement] = useState<Achievement | undefined>(undefined);
   const [page, setPage] = useState(0);
   const [limit] = useState(20); // Show 20 applications per page
   const { toast } = useToast();
@@ -171,21 +172,37 @@ export default function Applications() {
         priority: data.priority || 'medium',
       });
     },
-    onSuccess: async () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/applications'] });
+    onSuccess: async (newApplication) => {
+      // Optimistic cache update - surgical insertion without full refetch
+      const currentQueryKey = ['/api/applications', { limit, offset: page * limit }];
+      const currentData = queryClient.getQueryData(currentQueryKey) as any;
+      
+      if (currentData?.data) {
+        // Insert new application preserving object references for existing ones
+        queryClient.setQueryData(currentQueryKey, {
+          ...currentData,
+          data: [newApplication, ...currentData.data],
+          pagination: {
+            ...currentData.pagination,
+            total: currentData.pagination.total + 1
+          }
+        });
+      }
+      
+      // Still invalidate for dashboard stats but preserve application cache
       queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
       setPage(0); // Reset to first page after adding
       
       // Trigger achievement checks after creating application
       try {
-        // Wait for fresh data after invalidation
-        const updatedApplications = await queryClient.ensureQueryData({ queryKey: ['/api/applications'] }) as any[];
+        // Use the already-updated cache data instead of refetching
+        const updatedData = queryClient.getQueryData(currentQueryKey) as any;
         const existingAchievements = await queryClient.ensureQueryData({ queryKey: ['/api/achievements'] }) as Achievement[];
         const stats = await queryClient.ensureQueryData({ queryKey: ['/api/dashboard/stats'] }) as any;
         
-        if (updatedApplications) {
+        if (updatedData?.data) {
           const newAchievements = await triggerAchievementCheck(
-            updatedApplications, 
+            updatedData.data, 
             existingAchievements || [],
             undefined,
             stats
@@ -237,8 +254,24 @@ export default function Applications() {
         priority: data.updates.priority,
       });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/applications'] });
+    onSuccess: (updatedApplication, variables) => {
+      // Surgical cache update - preserve object references for unchanged applications
+      const currentQueryKey = ['/api/applications', { limit, offset: page * limit }];
+      const currentData = queryClient.getQueryData(currentQueryKey) as any;
+      
+      if (currentData?.data) {
+        // Update only the specific application, keeping others intact
+        const updatedApplications = currentData.data.map((app: any) => 
+          app.id === variables.id ? { ...app, ...updatedApplication } : app
+        );
+        
+        queryClient.setQueryData(currentQueryKey, {
+          ...currentData,
+          data: updatedApplications
+        });
+      }
+      
+      // Only invalidate dashboard stats, preserve application cache
       queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
       setEditingApplication(null);
       form.reset();
@@ -260,8 +293,26 @@ export default function Applications() {
     mutationFn: async (id: string) => {
       return await apiRequest('DELETE', `/api/applications/${id}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/applications'] });
+    onSuccess: (_, deletedId) => {
+      // Surgical cache update - remove only the deleted application
+      const currentQueryKey = ['/api/applications', { limit, offset: page * limit }];
+      const currentData = queryClient.getQueryData(currentQueryKey) as any;
+      
+      if (currentData?.data) {
+        // Filter out the deleted application, keeping others intact
+        const updatedApplications = currentData.data.filter((app: any) => app.id !== deletedId);
+        
+        queryClient.setQueryData(currentQueryKey, {
+          ...currentData,
+          data: updatedApplications,
+          pagination: {
+            ...currentData.pagination,
+            total: currentData.pagination.total - 1
+          }
+        });
+      }
+      
+      // Only invalidate dashboard stats, preserve application cache  
       queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
       toast({
         title: "Success",
@@ -288,7 +339,7 @@ export default function Applications() {
     }
   };
 
-  const handleEdit = (application: any) => {
+  const handleEdit = useCallback((application: any) => {
     setEditingApplication(application);
     form.reset({
       companyId: application.companyId,
@@ -303,13 +354,13 @@ export default function Applications() {
       hoursPerWeek: application.hoursPerWeek?.toString() || "",
     });
     setIsAddDialogOpen(true);
-  };
+  }, [form, setIsAddDialogOpen]);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = useCallback((id: string) => {
     if (confirm("Are you sure you want to delete this application?")) {
       deleteApplicationMutation.mutate(id);
     }
-  };
+  }, [deleteApplicationMutation]);
 
   const handleDialogClose = (open: boolean) => {
     setIsAddDialogOpen(open);
@@ -330,15 +381,6 @@ export default function Applications() {
       });
     }
   };
-
-  // Group applications by status for Kanban view
-  const applicationsByStatus = Array.isArray(applications) ? applications.reduce((acc: any, app: any) => {
-    if (!acc[app.status]) {
-      acc[app.status] = [];
-    }
-    acc[app.status].push(app);
-    return acc;
-  }, {}) : {};
 
   const statuses = Object.keys(statusConfig) as Array<keyof typeof statusConfig>;
 
@@ -742,122 +784,12 @@ export default function Applications() {
         </Dialog>
       </div>
 
-      {/* Kanban Board */}
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
-        {statuses.map((status) => {
-          const statusApps = applicationsByStatus[status] || [];
-          const StatusIcon = statusConfig[status].icon;
-          
-          return (
-            <Card key={status} className="kanban-column" data-testid={`kanban-column-${status}`}>
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <StatusIcon className="w-4 h-4" />
-                    <CardTitle className="text-sm font-medium">
-                      {statusConfig[status].label}
-                    </CardTitle>
-                  </div>
-                  <Badge variant="secondary" className="text-xs" data-testid={`status-count-${status}`}>
-                    {statusApps.length}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3 pb-6">
-                {statusApps.length === 0 ? (
-                  <div className="text-center py-8 text-muted-foreground">
-                    <div className="text-sm">No applications</div>
-                  </div>
-                ) : (
-                  statusApps.map((app: any) => (
-                    <Card 
-                      key={app.id} 
-                      className="kanban-card p-3 cursor-pointer hover:shadow-md transition-shadow"
-                      data-testid={`application-card-${app.id}`}
-                    >
-                      <div className="flex items-start justify-between mb-2">
-                        <h4 className="font-medium text-sm line-clamp-1">
-                          {app.company?.name || 'Unknown Company'}
-                        </h4>
-                        <div className="flex space-x-1 ml-2">
-                          <Button 
-                            size="sm" 
-                            variant="ghost" 
-                            className="h-6 w-6 p-0"
-                            onClick={() => handleEdit(app)}
-                            data-testid={`button-edit-${app.id}`}
-                          >
-                            <Edit3 className="h-3 w-3" />
-                          </Button>
-                          <Button 
-                            size="sm" 
-                            variant="ghost" 
-                            className="h-6 w-6 p-0 text-destructive"
-                            onClick={() => handleDelete(app.id)}
-                            data-testid={`button-delete-${app.id}`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </Button>
-                        </div>
-                      </div>
-                      
-                      {app.hourlyRate && (
-                        <div className="text-xs text-green-600 font-medium mb-1">
-                          ${app.hourlyRate}/hour
-                        </div>
-                      )}
-                      
-                      {app.applicationDate && (
-                        <div className="text-xs text-muted-foreground mb-2">
-                          Applied: {format(new Date(app.applicationDate), "MMM dd")}
-                        </div>
-                      )}
-                      
-                      {app.interviewDate && (
-                        <div className="text-xs text-blue-600 mb-2">
-                          Interview: {format(new Date(app.interviewDate), "MMM dd")}
-                        </div>
-                      )}
-                      
-                      {app.followUpDate && (
-                        <div className="text-xs text-orange-600 mb-2">
-                          Follow-up: {format(new Date(app.followUpDate), "MMM dd")}
-                        </div>
-                      )}
-                      
-                      {app.notes && (
-                        <div className="text-xs text-muted-foreground line-clamp-2 mb-2">
-                          {app.notes}
-                        </div>
-                      )}
-                      
-                      {app.nextAction && (
-                        <div className="text-xs border-t border-border pt-2 mt-2">
-                          <span className="text-muted-foreground">Next: </span>
-                          <span className="font-medium">{app.nextAction}</span>
-                        </div>
-                      )}
-                      
-                      {app.company?.applicationUrl && (
-                        <Button 
-                          size="sm" 
-                          variant="outline" 
-                          className="w-full mt-2 h-7 text-xs"
-                          onClick={() => window.open(app.company.applicationUrl, '_blank')}
-                          data-testid={`button-company-url-${app.id}`}
-                        >
-                          <ExternalLink className="w-3 h-3 mr-1" />
-                          View Job
-                        </Button>
-                      )}
-                    </Card>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+      {/* Optimized Kanban Board Component */}
+      <KanbanBoard 
+        applications={applications} 
+        onEdit={handleEdit} 
+        onDelete={handleDelete} 
+      />
 
       {/* Pagination Controls */}
       {applicationsPagination && (applicationsPagination.offset > 0 || applicationsPagination.hasMore) && (
