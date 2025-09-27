@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { createContext, useContext, useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 // Sidebar Context
 interface SidebarContextType {
@@ -178,20 +179,75 @@ export default function Sidebar() {
         </nav>
       
         {/* User Profile */}
-        <div className="p-4 border-t border-border">
-          <div className="flex items-center space-x-3">
-            <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
-              <User className="text-primary-foreground text-sm" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground truncate" data-testid="user-name">
-                Sarah Chen
-              </p>
-              <p className="text-xs text-muted-foreground">English Teacher</p>
-            </div>
-          </div>
-        </div>
+        <UserProfile />
       </aside>
     </>
+  );
+}
+
+function UserProfile() {
+  const { data: user, isLoading } = useQuery({ 
+    queryKey: ['/api/auth/user']
+  });
+
+  if (isLoading) {
+    return (
+      <div className="p-4 border-t border-border">
+        <div className="flex items-center space-x-3">
+          <div className="w-8 h-8 bg-muted rounded-full animate-pulse" />
+          <div className="flex-1 min-w-0">
+            <div className="h-4 bg-muted rounded animate-pulse mb-1" />
+            <div className="h-3 bg-muted rounded animate-pulse w-2/3" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="p-4 border-t border-border">
+        <div className="flex items-center space-x-3">
+          <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
+            <User className="text-primary-foreground text-sm" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-foreground truncate" data-testid="user-name">
+              Guest User
+            </p>
+            <p className="text-xs text-muted-foreground">Not signed in</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const displayName = user.firstName && user.lastName 
+    ? `${user.firstName} ${user.lastName}`
+    : user.email || 'User';
+
+  return (
+    <div className="p-4 border-t border-border">
+      <div className="flex items-center space-x-3">
+        {user.profileImageUrl ? (
+          <img 
+            src={user.profileImageUrl} 
+            alt="Profile" 
+            className="w-8 h-8 rounded-full object-cover"
+            data-testid="user-avatar"
+          />
+        ) : (
+          <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
+            <User className="text-primary-foreground text-sm" />
+          </div>
+        )}
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-foreground truncate" data-testid="user-name">
+            {displayName}
+          </p>
+          <p className="text-xs text-muted-foreground">English Teacher</p>
+        </div>
+      </div>
+    </div>
   );
 }
