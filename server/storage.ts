@@ -151,8 +151,9 @@ export class DatabaseStorage implements IStorage {
       .values([insertCompany])
       .returning();
     
-    // Invalidate analytics cache for user (companies affect analytics)
+    // Invalidate analytics and dashboard cache for user (companies affect both)
     cacheService.invalidateAnalyticsData(insertCompany.userId);
+    cacheService.invalidateDashboardStats(insertCompany.userId);
     
     return company;
   }
@@ -164,9 +165,10 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(companies.id, id), eq(companies.userId, userId)))
       .returning();
     
-    // Invalidate analytics cache for user (company changes affect analytics)
+    // Invalidate analytics and dashboard cache for user (company changes affect both)
     if (company) {
       cacheService.invalidateAnalyticsData(userId);
+      cacheService.invalidateDashboardStats(userId);
     }
     
     return company || undefined;
@@ -178,8 +180,9 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(companies.id, id), eq(companies.userId, userId)));
     
     if ((result.rowCount ?? 0) > 0) {
-      // Invalidate analytics cache for user (company deletion affects analytics)
+      // Invalidate analytics and dashboard cache for user (company deletion affects both)
       cacheService.invalidateAnalyticsData(userId);
+      cacheService.invalidateDashboardStats(userId);
     }
     
     return (result.rowCount ?? 0) > 0;

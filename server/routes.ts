@@ -64,6 +64,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      
+      // Warm cache on user authentication for better initial performance
+      try {
+        await storage.getDashboardStats(userId);
+        await storage.getAnalyticsData(userId, '6months'); // Provide required timeRange
+      } catch (warmingError) {
+        // Cache warming failure shouldn't block authentication
+        console.log('Cache warming failed (non-critical):', warmingError);
+      }
+      
       res.json(user);
     } catch (error) {
       console.error("Error fetching user:", error);
