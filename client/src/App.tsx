@@ -3,6 +3,7 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAuth } from "@/hooks/useAuth";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import Companies from "@/pages/companies";
@@ -12,10 +13,19 @@ import Calculator from "@/pages/calculator";
 import Analytics from "@/pages/analytics";
 import Resources from "@/pages/resources";
 import Achievements from "@/pages/achievements";
+import Landing from "@/pages/landing";
 import Layout from "@/components/layout";
 import { SettingsProvider } from "@/contexts/settings-context";
 
 function Router() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  // Show landing page for non-authenticated users or while loading
+  if (isLoading || !isAuthenticated) {
+    return <Route path="*" component={Landing} />;
+  }
+
+  // Show main application for authenticated users
   return (
     <Layout>
       <Switch>

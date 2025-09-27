@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import { 
   insertCompanySchema, insertApplicationSchema, insertIncomeProjectionSchema, 
   insertDocumentSchema, insertGoalSchema, insertAchievementSchema,
@@ -55,8 +56,23 @@ const upload = multer({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Companies routes
-  app.get("/api/companies", async (req, res) => {
+  // Setup Replit Auth before other routes
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // Companies routes - protected
+  app.get("/api/companies", isAuthenticated, async (req, res) => {
     try {
       const companies = await storage.getAllCompanies();
       res.json(companies);
@@ -66,7 +82,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/companies", async (req, res) => {
+  app.post("/api/companies", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertCompanySchema.parse(req.body);
       const company = await storage.createCompany(validatedData);
@@ -77,7 +93,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/companies/:id", async (req, res) => {
+  app.put("/api/companies/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       const validatedData = insertCompanySchema.partial().parse(req.body);
@@ -92,7 +108,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/companies/:id", async (req, res) => {
+  app.delete("/api/companies/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       const success = await storage.deleteCompany(id);
@@ -106,11 +122,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Applications routes
-  app.get("/api/applications", async (req, res) => {
+  // Applications routes - protected
+  app.get("/api/applications", isAuthenticated, async (req, res) => {
     try {
-      // Mock user ID - in real implementation, get from session/auth
-      const userId = "default-user-id";
+      // Get authenticated user ID from JWT claims
+      const userId = (req as any).user.claims.sub;
       const { status } = req.query;
       
       let applications;
@@ -126,12 +142,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/applications", async (req, res) => {
+  app.post("/api/applications", isAuthenticated, async (req, res) => {
     try {
       // Convert ISO date strings to Date objects
       const processedData = {
         ...req.body,
-        userId: "default-user-id", // Mock user ID
+        userId: (req as any).user.claims.sub, // Authenticated user ID
         applicationDate: req.body.applicationDate ? new Date(req.body.applicationDate) : null,
         followUpDate: req.body.followUpDate ? new Date(req.body.followUpDate) : null,
         interviewDate: req.body.interviewDate ? new Date(req.body.interviewDate) : null,
@@ -147,7 +163,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/applications/:id", async (req, res) => {
+  app.put("/api/applications/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       
@@ -170,7 +186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/applications/:id", async (req, res) => {
+  app.delete("/api/applications/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       const success = await storage.deleteApplication(id);
@@ -184,10 +200,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Income projections routes
-  app.get("/api/income-projections", async (req, res) => {
+  // Income projections routes - protected
+  app.get("/api/income-projections", isAuthenticated, async (req, res) => {
     try {
-      const userId = "default-user-id"; // Mock user ID
+      const userId = (req as any).user.claims.sub; // Authenticated user ID
       const projections = await storage.getUserIncomeProjections(userId);
       res.json(projections);
     } catch (error) {
@@ -196,11 +212,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/income-projections", async (req, res) => {
+  app.post("/api/income-projections", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertIncomeProjectionSchema.parse({
         ...req.body,
-        userId: "default-user-id" // Mock user ID
+        userId: (req as any).user.claims.sub // Authenticated user ID
       });
       
       // Calculate income based on inputs
@@ -228,9 +244,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Dashboard stats route
-  app.get("/api/dashboard/stats", async (req, res) => {
+  app.get("/api/dashboard/stats", isAuthenticated, async (req, res) => {
     try {
-      const userId = "default-user-id"; // Mock user ID
+      const userId = (req as any).user.claims.sub; // Authenticated user ID
       const stats = await storage.getDashboardStats(userId);
       res.json(stats);
     } catch (error) {
@@ -239,10 +255,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Documents routes
-  app.get("/api/documents", async (req, res) => {
+  // Documents routes - protected
+  app.get("/api/documents", isAuthenticated, async (req, res) => {
     try {
-      const userId = "default-user-id"; // Mock user ID
+      const userId = (req as any).user.claims.sub; // Authenticated user ID
       const documents = await storage.getUserDocuments(userId);
       res.json(documents);
     } catch (error) {
@@ -268,7 +284,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         type,
         filePath: `uploads/${req.file.filename}`,
         fileSize: req.file.size,
-        userId: "default-user-id" // Mock user ID
+        userId: (req as any).user.claims.sub // Authenticated user ID
       });
       
       const document = await storage.createDocument(validatedData);
@@ -296,7 +312,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/documents/:id", async (req, res) => {
+  app.delete("/api/documents/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       
@@ -378,10 +394,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Goals routes
-  app.get("/api/goals", async (req, res) => {
+  // Goals routes - protected
+  app.get("/api/goals", isAuthenticated, async (req, res) => {
     try {
-      const userId = "default-user-id"; // Mock user ID
+      const userId = (req as any).user.claims.sub; // Authenticated user ID
       const { withProgress } = req.query;
       
       let goals;
@@ -397,12 +413,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/goals", async (req, res) => {
+  app.post("/api/goals", isAuthenticated, async (req, res) => {
     try {
       // Convert ISO date strings to Date objects
       const processedData = {
         ...req.body,
-        userId: "default-user-id", // Mock user ID
+        userId: (req as any).user.claims.sub, // Authenticated user ID
         startDate: req.body.startDate ? new Date(req.body.startDate) : new Date(),
         endDate: req.body.endDate ? new Date(req.body.endDate) : new Date(),
       };
@@ -416,7 +432,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/goals/:id", async (req, res) => {
+  app.put("/api/goals/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       
@@ -437,7 +453,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/goals/:id", async (req, res) => {
+  app.delete("/api/goals/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       const success = await storage.deleteGoal(id);
@@ -468,10 +484,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Achievements routes
-  app.get("/api/achievements", async (req, res) => {
+  // Achievements routes - protected
+  app.get("/api/achievements", isAuthenticated, async (req, res) => {
     try {
-      const userId = "default-user-id"; // Mock user ID
+      const userId = (req as any).user.claims.sub; // Authenticated user ID
       const achievements = await storage.getUserAchievements(userId);
       res.json(achievements);
     } catch (error) {
@@ -480,11 +496,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/achievements", async (req, res) => {
+  app.post("/api/achievements", isAuthenticated, async (req, res) => {
     try {
       const validatedData = insertAchievementSchema.parse({
         ...req.body,
-        userId: "default-user-id" // Mock user ID
+        userId: (req as any).user.claims.sub // Authenticated user ID
       });
       
       const achievement = await storage.createAchievement(validatedData);

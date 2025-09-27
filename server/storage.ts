@@ -1,6 +1,6 @@
 import { 
   users, companies, applications, incomeProjections, documents, goals, goalProgress, achievements,
-  type User, type InsertUser, type Company, type InsertCompany, 
+  type User, type InsertUser, type UpsertUser, type Company, type InsertCompany, 
   type Application, type InsertApplication, type ApplicationWithCompany,
   type IncomeProjection, type InsertIncomeProjection, type Document, type InsertDocument,
   type Goal, type InsertGoal, type GoalWithProgress,
@@ -12,8 +12,9 @@ import { db } from "./db";
 import { eq, and, desc, sql, lte, gte } from "drizzle-orm";
 
 export interface IStorage {
-  // User methods
+  // User methods (for Replit Auth compatibility)
   getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   
@@ -72,9 +73,25 @@ export class DatabaseStorage implements IStorage {
     return user || undefined;
   }
 
+  // Replit Auth required method: upsert user for OAuth login
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
   async getUserByUsername(username: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.username, username));
-    return user || undefined;
+    // Legacy method - username column removed for auth migration
+    return undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
