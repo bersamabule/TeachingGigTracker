@@ -9,7 +9,7 @@ import {
   type ApplicationStatus
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, desc, sql, lte, gte } from "drizzle-orm";
+import { eq, and, desc, sql, lte, gte, or, ilike } from "drizzle-orm";
 
 export interface IStorage {
   // User methods (for Replit Auth compatibility)
@@ -18,8 +18,8 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   
-  // Company methods - now user-scoped for multi-user performance with pagination
-  getUserCompanies(userId: string, limit?: number, offset?: number): Promise<Company[]>;
+  // Company methods - now user-scoped for multi-user performance with pagination and filtering
+  getUserCompanies(userId: string, limit?: number, offset?: number, search?: string, tier?: string): Promise<Company[]>;
   getCompany(id: string, userId: string): Promise<Company | undefined>;
   createCompany(company: InsertCompany): Promise<Company>;
   updateCompany(id: string, userId: string, updates: Partial<InsertCompany>): Promise<Company | undefined>;
@@ -102,11 +102,29 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async getUserCompanies(userId: string, limit: number = 50, offset: number = 0): Promise<Company[]> {
+  async getUserCompanies(userId: string, limit: number = 50, offset: number = 0, search: string = "", tier: string = "all"): Promise<Company[]> {
+    // Build all conditions in a single where clause to preserve user isolation
+    const conditions = [eq(companies.userId, userId)];
+
+    // Add search filter
+    if (search.trim()) {
+      conditions.push(
+        or(
+          ilike(companies.name, `%${search}%`),
+          sql`array_to_string(${companies.targetStudents}, ',') ILIKE ${`%${search}%`}`
+        )
+      );
+    }
+
+    // Add tier filter (only for valid numeric tiers, not "all")
+    if (tier !== "all" && !isNaN(parseInt(tier))) {
+      conditions.push(eq(companies.tier, parseInt(tier)));
+    }
+
     return await db
       .select()
       .from(companies)
-      .where(eq(companies.userId, userId))
+      .where(and(...conditions))
       .orderBy(desc(companies.priorityScore))
       .limit(limit)
       .offset(offset);

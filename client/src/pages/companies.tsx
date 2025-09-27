@@ -13,7 +13,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { 
   Search, Filter, ExternalLink, Plus, Star, Users, Clock, DollarSign,
-  ArrowUpDown, Briefcase, Globe
+  ArrowUpDown, Briefcase, Globe, ChevronLeft, ChevronRight
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/queryClient";
@@ -50,6 +50,8 @@ export default function Companies() {
   const [filterTier, setFilterTier] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("priority");
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [page, setPage] = useState(0);
+  const [limit] = useState(12); // Show 12 companies per page
   const { toast } = useToast();
   const { formatCurrency, companySortBy } = useSettings();
 
@@ -65,9 +67,28 @@ export default function Companies() {
     setSortBy(settingsToLocalMap[companySortBy] || "priority");
   }, [companySortBy]);
 
-  const { data: companies, isLoading } = useQuery({
-    queryKey: ['/api/companies'],
+  // Reset to first page when search/filter changes
+  useEffect(() => {
+    setPage(0);
+  }, [searchTerm, filterTier]);
+
+  const { data: companiesResponse, isLoading } = useQuery({
+    queryKey: ['/api/companies', { limit, offset: page * limit, search: searchTerm, tier: filterTier }],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        limit: limit.toString(),
+        offset: (page * limit).toString(),
+        search: searchTerm,
+        tier: filterTier
+      });
+      const response = await fetch(`/api/companies?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch companies');
+      return response.json();
+    },
   });
+
+  const companies = companiesResponse?.data || [];
+  const pagination = companiesResponse?.pagination;
 
   const form = useForm<CompanyFormData>({
     resolver: zodResolver(companyFormSchema),
@@ -89,6 +110,7 @@ export default function Companies() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/companies'] });
+      setPage(0); // Reset to first page after adding
       setIsAddDialogOpen(false);
       form.reset();
       toast({
@@ -105,16 +127,8 @@ export default function Companies() {
     },
   });
 
-  const filteredCompanies = Array.isArray(companies) ? companies.filter((company: any) => {
-    const matchesSearch = company.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      company.targetStudents?.some((student: string) => 
-        student.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    const matchesTier = filterTier === "all" || company.tier.toString() === filterTier;
-    return matchesSearch && matchesTier;
-  }) : [];
-
-  const sortedCompanies = [...filteredCompanies].sort((a: any, b: any) => {
+  // Server-side filtering now - just sort the filtered results from backend
+  const sortedCompanies = [...companies].sort((a: any, b: any) => {
     switch (companySortBy) {
       case "tier":
         return a.tier - b.tier;
@@ -362,6 +376,13 @@ export default function Companies() {
                 "Alphabetical"
               }
             </div>
+            {/* Pagination Info */}
+            {pagination && (
+              <div className="text-sm text-muted-foreground">
+                Showing {pagination.offset + 1}-{Math.min(pagination.offset + pagination.limit, pagination.offset + companies.length)} 
+                {pagination.hasMore && " of many"}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -477,6 +498,39 @@ export default function Companies() {
           ))
         )}
       </div>
+
+      {/* Pagination Controls */}
+      {pagination && (pagination.offset > 0 || pagination.hasMore) && (
+        <div className="flex items-center justify-center space-x-2 mt-8">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage(Math.max(0, page - 1))}
+            disabled={page === 0}
+            data-testid="button-prev-page"
+          >
+            <ChevronLeft className="w-4 h-4 mr-1" />
+            Previous
+          </Button>
+          
+          <div className="flex items-center space-x-1">
+            <span className="text-sm text-muted-foreground">
+              Page {page + 1}
+            </span>
+          </div>
+          
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage(page + 1)}
+            disabled={!pagination.hasMore}
+            data-testid="button-next-page"
+          >
+            Next
+            <ChevronRight className="w-4 h-4 ml-1" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

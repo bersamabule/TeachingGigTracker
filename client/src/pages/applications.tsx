@@ -16,7 +16,8 @@ import { z } from "zod";
 import { 
   Plus, Calendar as CalendarIcon, Clock, ExternalLink, Edit3, Trash2,
   ArrowRight, CheckCircle2, XCircle, AlertCircle, Send, Star, 
-  Target, TrendingUp, Users, Linkedin, Globe, UserCheck
+  Target, TrendingUp, Users, Linkedin, Globe, UserCheck,
+  ChevronLeft, ChevronRight
 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -114,16 +115,32 @@ export default function Applications() {
   const [editingApplication, setEditingApplication] = useState<any>(null);
   const [showCelebration, setShowCelebration] = useState(false);
   const [latestAchievement, setLatestAchievement] = useState<Achievement | null>(null);
+  const [page, setPage] = useState(0);
+  const [limit] = useState(20); // Show 20 applications per page
   const { toast } = useToast();
   const { defaultApplicationStatus, compactView } = useSettings();
 
-  const { data: applications, isLoading: applicationsLoading } = useQuery({
-    queryKey: ['/api/applications'],
+  const { data: applicationsResponse, isLoading: applicationsLoading } = useQuery({
+    queryKey: ['/api/applications', { limit, offset: page * limit }],
+    queryFn: async () => {
+      const response = await fetch(`/api/applications?limit=${limit}&offset=${page * limit}`);
+      if (!response.ok) throw new Error('Failed to fetch applications');
+      return response.json();
+    },
   });
 
-  const { data: companies, isLoading: companiesLoading } = useQuery({
-    queryKey: ['/api/companies'],
+  const { data: companiesResponse, isLoading: companiesLoading } = useQuery({
+    queryKey: ['/api/companies', { limit: 1000, offset: 0 }], // Get all companies for dropdown
+    queryFn: async () => {
+      const response = await fetch(`/api/companies?limit=1000&offset=0`);
+      if (!response.ok) throw new Error('Failed to fetch companies');
+      return response.json();
+    },
   });
+
+  const applications = applicationsResponse?.data || [];
+  const applicationsPagination = applicationsResponse?.pagination;
+  const companies = companiesResponse?.data || [];
 
   const form = useForm<ApplicationFormData>({
     resolver: zodResolver(applicationFormSchema),
@@ -157,6 +174,7 @@ export default function Applications() {
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['/api/applications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/dashboard/stats'] });
+      setPage(0); // Reset to first page after adding
       
       // Trigger achievement checks after creating application
       try {
@@ -840,6 +858,44 @@ export default function Applications() {
           );
         })}
       </div>
+
+      {/* Pagination Controls */}
+      {applicationsPagination && (applicationsPagination.offset > 0 || applicationsPagination.hasMore) && (
+        <div className="flex items-center justify-center space-x-2 mt-8">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage(Math.max(0, page - 1))}
+            disabled={page === 0}
+            data-testid="button-prev-page"
+          >
+            <ChevronLeft className="w-4 h-4 mr-1" />
+            Previous
+          </Button>
+          
+          <div className="flex items-center space-x-1">
+            <span className="text-sm text-muted-foreground">
+              Page {page + 1}
+            </span>
+            {applicationsPagination && (
+              <span className="text-xs text-muted-foreground">
+                ({applicationsPagination.offset + 1}-{Math.min(applicationsPagination.offset + applicationsPagination.limit, applicationsPagination.offset + applications.length)})
+              </span>
+            )}
+          </div>
+          
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage(page + 1)}
+            disabled={!applicationsPagination.hasMore}
+            data-testid="button-next-page"
+          >
+            Next
+            <ChevronRight className="w-4 h-4 ml-1" />
+          </Button>
+        </div>
+      )}
 
       {/* Achievement Celebration Modal */}
       <AchievementSystem 

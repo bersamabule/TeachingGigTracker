@@ -77,8 +77,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = (req as any).user.claims.sub;
       const limit = Math.min(parseInt(req.query.limit as string) || 50, 100); // Max 100 per page
       const offset = parseInt(req.query.offset as string) || 0;
+      const search = req.query.search as string || "";
+      const tier = req.query.tier as string || "all";
       
-      const companies = await storage.getUserCompanies(userId, limit, offset);
+      const companies = await storage.getUserCompanies(userId, limit, offset, search, tier);
       res.json({
         data: companies,
         pagination: {
