@@ -10,6 +10,7 @@ import {
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, desc, sql, lte, gte, or, ilike } from "drizzle-orm";
+import { cacheService } from "./cache";
 
 export interface IStorage {
   // User methods (for Replit Auth compatibility)
@@ -143,6 +144,10 @@ export class DatabaseStorage implements IStorage {
       .insert(companies)
       .values([insertCompany])
       .returning();
+    
+    // Invalidate analytics cache for user (companies affect analytics)
+    cacheService.invalidateAnalyticsData(insertCompany.userId);
+    
     return company;
   }
 
@@ -219,6 +224,10 @@ export class DatabaseStorage implements IStorage {
       // Don't fail the application creation if goal update fails
     }
     
+    // Invalidate cache for user
+    cacheService.invalidateDashboardStats(insertApplication.userId);
+    cacheService.invalidateAnalyticsData(insertApplication.userId);
+    
     return application;
   }
 
@@ -250,11 +259,26 @@ export class DatabaseStorage implements IStorage {
       }
     }
     
+    // Invalidate cache for user if application was updated
+    if (application) {
+      cacheService.invalidateDashboardStats(application.userId);
+      cacheService.invalidateAnalyticsData(application.userId);
+    }
+    
     return application || undefined;
   }
 
   async deleteApplication(id: string): Promise<boolean> {
+    // Get the current application to find userId for cache invalidation
+    const [current] = await db.select().from(applications).where(eq(applications.id, id));
     const result = await db.delete(applications).where(eq(applications.id, id));
+    
+    if ((result.rowCount ?? 0) > 0 && current) {
+      // Invalidate cache for user
+      cacheService.invalidateDashboardStats(current.userId);
+      cacheService.invalidateAnalyticsData(current.userId);
+    }
+    
     return (result.rowCount ?? 0) > 0;
   }
 
@@ -301,6 +325,11 @@ export class DatabaseStorage implements IStorage {
       .insert(incomeProjections)
       .values(insertProjection)
       .returning();
+    
+    // Invalidate dashboard stats cache (projected income affects dashboard)
+    cacheService.invalidateDashboardStats(insertProjection.userId);
+    cacheService.invalidateAnalyticsData(insertProjection.userId);
+    
     return projection;
   }
 
@@ -310,6 +339,13 @@ export class DatabaseStorage implements IStorage {
       .set(updates)
       .where(eq(incomeProjections.id, id))
       .returning();
+    
+    // Invalidate dashboard stats cache if projection was updated
+    if (projection) {
+      cacheService.invalidateDashboardStats(projection.userId);
+      cacheService.invalidateAnalyticsData(projection.userId);
+    }
+    
     return projection || undefined;
   }
 
@@ -346,6 +382,14 @@ export class DatabaseStorage implements IStorage {
     projectedIncome: number;
     pipelineStats: Record<ApplicationStatus, number>;
   }> {
+    // Check cache first
+    const cachedStats = cacheService.getDashboardStats(userId);
+    if (cachedStats) {
+      return cachedStats as any;
+    }
+
+    console.log(`[ANALYTICS] Computing dashboard stats for user ${userId}`);
+
     // Get total applications
     const totalAppsResult = await db
       .select({ count: sql<number>`count(*)` })
@@ -397,13 +441,18 @@ export class DatabaseStorage implements IStorage {
       ? parseFloat(latestProjection[0].calculatedMonthlyIncome) 
       : 0;
 
-    return {
+    const stats = {
       totalApplications,
       responseRate,
       activeInterviews,
       projectedIncome,
       pipelineStats,
     };
+
+    // Cache the computed stats
+    cacheService.setDashboardStats(userId, stats);
+
+    return stats;
   }
 
   // Goals methods implementation
