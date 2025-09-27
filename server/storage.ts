@@ -18,12 +18,12 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   
-  // Company methods
-  getAllCompanies(): Promise<Company[]>;
-  getCompany(id: string): Promise<Company | undefined>;
+  // Company methods - now user-scoped for multi-user performance
+  getUserCompanies(userId: string): Promise<Company[]>;
+  getCompany(id: string, userId: string): Promise<Company | undefined>;
   createCompany(company: InsertCompany): Promise<Company>;
-  updateCompany(id: string, updates: Partial<InsertCompany>): Promise<Company | undefined>;
-  deleteCompany(id: string): Promise<boolean>;
+  updateCompany(id: string, userId: string, updates: Partial<InsertCompany>): Promise<Company | undefined>;
+  deleteCompany(id: string, userId: string): Promise<boolean>;
   
   // Application methods
   getUserApplications(userId: string): Promise<ApplicationWithCompany[]>;
@@ -102,12 +102,19 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async getAllCompanies(): Promise<Company[]> {
-    return await db.select().from(companies).orderBy(desc(companies.priorityScore));
+  async getUserCompanies(userId: string): Promise<Company[]> {
+    return await db
+      .select()
+      .from(companies)
+      .where(eq(companies.userId, userId))
+      .orderBy(desc(companies.priorityScore));
   }
 
-  async getCompany(id: string): Promise<Company | undefined> {
-    const [company] = await db.select().from(companies).where(eq(companies.id, id));
+  async getCompany(id: string, userId: string): Promise<Company | undefined> {
+    const [company] = await db
+      .select()
+      .from(companies)
+      .where(and(eq(companies.id, id), eq(companies.userId, userId)));
     return company || undefined;
   }
 
@@ -119,17 +126,19 @@ export class DatabaseStorage implements IStorage {
     return company;
   }
 
-  async updateCompany(id: string, updates: Partial<InsertCompany>): Promise<Company | undefined> {
+  async updateCompany(id: string, userId: string, updates: Partial<InsertCompany>): Promise<Company | undefined> {
     const [company] = await db
       .update(companies)
       .set(updates)
-      .where(eq(companies.id, id))
+      .where(and(eq(companies.id, id), eq(companies.userId, userId)))
       .returning();
     return company || undefined;
   }
 
-  async deleteCompany(id: string): Promise<boolean> {
-    const result = await db.delete(companies).where(eq(companies.id, id));
+  async deleteCompany(id: string, userId: string): Promise<boolean> {
+    const result = await db
+      .delete(companies)
+      .where(and(eq(companies.id, id), eq(companies.userId, userId)));
     return (result.rowCount ?? 0) > 0;
   }
 

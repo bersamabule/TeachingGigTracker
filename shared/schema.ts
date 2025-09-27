@@ -33,84 +33,126 @@ export const priorityEnum = pgEnum('priority', ['low', 'medium', 'high', 'critic
 export const goalTypeEnum = pgEnum('goal_type', ['applications', 'interviews', 'offers', 'income', 'activity', 'timeline']);
 export const goalPeriodEnum = pgEnum('goal_period', ['daily', 'weekly', 'monthly', 'quarterly', 'custom']);
 
-export const companies = pgTable("companies", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  name: text("name").notNull(),
-  payRangeMin: decimal("pay_range_min", { precision: 10, scale: 2 }).notNull(),
-  payRangeMax: decimal("pay_range_max", { precision: 10, scale: 2 }).notNull(),
-  targetStudents: jsonb("target_students").$type<string[]>().notNull(),
-  teachingFormat: text("teaching_format").notNull(),
-  requirements: text("requirements"),
-  applicationUrl: text("application_url"),
-  commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }),
-  peakHours: text("peak_hours"),
-  pros: jsonb("pros").$type<string[]>(),
-  cons: jsonb("cons").$type<string[]>(),
-  priorityScore: decimal("priority_score", { precision: 3, scale: 1 }),
-  tier: integer("tier").notNull().default(3), // 1=Premium, 2=Excellent, 3=Solid
-  createdAt: timestamp("created_at").defaultNow(),
-});
+export const companies = pgTable(
+  "companies", 
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: varchar("user_id").references(() => users.id), // Nullable during migration
+    name: text("name").notNull(),
+    payRangeMin: decimal("pay_range_min", { precision: 10, scale: 2 }).notNull(),
+    payRangeMax: decimal("pay_range_max", { precision: 10, scale: 2 }).notNull(),
+    targetStudents: jsonb("target_students").$type<string[]>().notNull(),
+    teachingFormat: text("teaching_format").notNull(),
+    requirements: text("requirements"),
+    applicationUrl: text("application_url"),
+    commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }),
+    peakHours: text("peak_hours"),
+    pros: jsonb("pros").$type<string[]>(),
+    cons: jsonb("cons").$type<string[]>(),
+    priorityScore: decimal("priority_score", { precision: 3, scale: 1 }),
+    tier: integer("tier").notNull().default(3), // 1=Premium, 2=Excellent, 3=Solid
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => [
+    // Performance indexes for multi-user scale
+    index("companies_user_id_idx").on(table.userId),
+    index("companies_user_id_name_idx").on(table.userId, table.name),
+    index("companies_user_id_updated_at_idx").on(table.userId, table.updatedAt),
+  ]
+);
 
-export const applications = pgTable("applications", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
-  companyId: varchar("company_id").references(() => companies.id).notNull(),
-  status: applicationStatusEnum("status").notNull().default('not_started'),
-  applicationDate: timestamp("application_date"),
-  followUpDate: timestamp("follow_up_date"),
-  interviewDate: timestamp("interview_date"),
-  decisionDate: timestamp("decision_date"),
-  notes: text("notes"),
-  nextAction: text("next_action"),
-  hourlyRate: decimal("hourly_rate", { precision: 10, scale: 2 }),
-  hoursPerWeek: integer("hours_per_week"),
-  // Sales-focused pipeline fields
-  leadScore: integer("lead_score").default(0), // 0-100 scoring system
-  source: leadSourceEnum("source").default('other'),
-  priority: priorityEnum("priority").default('medium'),
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at").defaultNow(),
-});
+export const applications = pgTable(
+  "applications", 
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: varchar("user_id").references(() => users.id).notNull(),
+    companyId: varchar("company_id").references(() => companies.id).notNull(),
+    status: applicationStatusEnum("status").notNull().default('not_started'),
+    applicationDate: timestamp("application_date"),
+    followUpDate: timestamp("follow_up_date"),
+    interviewDate: timestamp("interview_date"),
+    decisionDate: timestamp("decision_date"),
+    notes: text("notes"),
+    nextAction: text("next_action"),
+    hourlyRate: decimal("hourly_rate", { precision: 10, scale: 2 }),
+    hoursPerWeek: integer("hours_per_week"),
+    // Sales-focused pipeline fields
+    leadScore: integer("lead_score").default(0), // 0-100 scoring system
+    source: leadSourceEnum("source").default('other'),
+    priority: priorityEnum("priority").default('medium'),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => [
+    // Performance indexes for multi-user scale
+    index("applications_user_id_idx").on(table.userId),
+    index("applications_user_id_status_idx").on(table.userId, table.status),
+    index("applications_user_id_updated_at_idx").on(table.userId, table.updatedAt),
+    index("applications_user_id_created_at_idx").on(table.userId, table.createdAt),
+  ]
+);
 
-export const incomeProjections = pgTable("income_projections", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
-  companyId: varchar("company_id").references(() => companies.id),
-  scenarioType: text("scenario_type").notNull(), // conservative, realistic, optimistic
-  hourlyRate: decimal("hourly_rate", { precision: 10, scale: 2 }).notNull(),
-  hoursPerWeek: integer("hours_per_week").notNull(),
-  commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }),
-  calculatedMonthlyIncome: decimal("calculated_monthly_income", { precision: 10, scale: 2 }).notNull(),
-  calculatedAnnualIncome: decimal("calculated_annual_income", { precision: 10, scale: 2 }).notNull(),
-  createdAt: timestamp("created_at").defaultNow(),
-});
+export const incomeProjections = pgTable(
+  "income_projections",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: varchar("user_id").references(() => users.id).notNull(),
+    companyId: varchar("company_id").references(() => companies.id),
+    scenarioType: text("scenario_type").notNull(), // conservative, realistic, optimistic
+    hourlyRate: decimal("hourly_rate", { precision: 10, scale: 2 }).notNull(),
+    hoursPerWeek: integer("hours_per_week").notNull(),
+    commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }),
+    calculatedMonthlyIncome: decimal("calculated_monthly_income", { precision: 10, scale: 2 }).notNull(),
+    calculatedAnnualIncome: decimal("calculated_annual_income", { precision: 10, scale: 2 }).notNull(),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => [
+    index("income_projections_user_id_idx").on(table.userId),
+  ]
+);
 
-export const documents = pgTable("documents", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
-  name: text("name").notNull(),
-  type: text("type").notNull(), // resume, certificate, teaching_sample, cover_letter
-  filePath: text("file_path").notNull(),
-  fileSize: integer("file_size"),
-  createdAt: timestamp("created_at").defaultNow(),
-});
+export const documents = pgTable(
+  "documents",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: varchar("user_id").references(() => users.id).notNull(),
+    name: text("name").notNull(),
+    type: text("type").notNull(), // resume, certificate, teaching_sample, cover_letter
+    filePath: text("file_path").notNull(),
+    fileSize: integer("file_size"),
+    createdAt: timestamp("created_at").defaultNow(),
+  },
+  (table) => [
+    index("documents_user_id_idx").on(table.userId),
+    index("documents_user_id_type_idx").on(table.userId, table.type),
+  ]
+);
 
-export const goals = pgTable("goals", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
-  title: text("title").notNull(),
-  description: text("description"),
-  type: goalTypeEnum("type").notNull(),
-  period: goalPeriodEnum("period").notNull(),
-  targetValue: decimal("target_value", { precision: 10, scale: 2 }).notNull(),
-  currentValue: decimal("current_value", { precision: 10, scale: 2 }).notNull().default('0'),
-  startDate: timestamp("start_date").notNull(),
-  endDate: timestamp("end_date").notNull(),
-  isCompleted: boolean("is_completed").notNull().default(false),
-  isActive: boolean("is_active").notNull().default(true),
-  createdAt: timestamp("created_at").defaultNow(),
-  updatedAt: timestamp("updated_at").defaultNow(),
-});
+export const goals = pgTable(
+  "goals",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: varchar("user_id").references(() => users.id).notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    type: goalTypeEnum("type").notNull(),
+    period: goalPeriodEnum("period").notNull(),
+    targetValue: decimal("target_value", { precision: 10, scale: 2 }).notNull(),
+    currentValue: decimal("current_value", { precision: 10, scale: 2 }).notNull().default('0'),
+    startDate: timestamp("start_date").notNull(),
+    endDate: timestamp("end_date").notNull(),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => [
+    index("goals_user_id_idx").on(table.userId),
+    index("goals_user_id_active_idx").on(table.userId, table.isActive),
+    index("goals_user_id_type_idx").on(table.userId, table.type),
+  ]
+);
 
 export const goalProgress = pgTable("goal_progress", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -123,17 +165,24 @@ export const goalProgress = pgTable("goal_progress", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
-export const achievements = pgTable("achievements", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").references(() => users.id).notNull(),
-  badgeType: text("badge_type").notNull(), // speed_demon, researcher, goal_crusher, etc.
-  title: text("title").notNull(),
-  description: text("description").notNull(),
-  unlockedAt: timestamp("unlocked_at").defaultNow(),
-});
+export const achievements = pgTable(
+  "achievements",
+  {
+    id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+    userId: varchar("user_id").references(() => users.id).notNull(),
+    badgeType: text("badge_type").notNull(), // speed_demon, researcher, goal_crusher, etc.
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    unlockedAt: timestamp("unlocked_at").defaultNow(),
+  },
+  (table) => [
+    index("achievements_user_id_idx").on(table.userId),
+  ]
+);
 
 // Relations
 export const userRelations = relations(users, ({ many }) => ({
+  companies: many(companies),
   applications: many(applications),
   incomeProjections: many(incomeProjections),
   documents: many(documents),
@@ -141,7 +190,11 @@ export const userRelations = relations(users, ({ many }) => ({
   achievements: many(achievements),
 }));
 
-export const companyRelations = relations(companies, ({ many }) => ({
+export const companyRelations = relations(companies, ({ one, many }) => ({
+  user: one(users, {
+    fields: [companies.userId],
+    references: [users.id],
+  }),
   applications: many(applications),
   incomeProjections: many(incomeProjections),
 }));

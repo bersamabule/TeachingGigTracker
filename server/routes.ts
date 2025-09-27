@@ -74,7 +74,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Companies routes - protected
   app.get("/api/companies", isAuthenticated, async (req, res) => {
     try {
-      const companies = await storage.getAllCompanies();
+      const userId = (req as any).user.claims.sub;
+      const companies = await storage.getUserCompanies(userId);
       res.json(companies);
     } catch (error) {
       console.error("Error fetching companies:", error);
@@ -96,8 +97,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/companies/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
+      const userId = (req as any).user.claims.sub;
       const validatedData = insertCompanySchema.partial().parse(req.body);
-      const company = await storage.updateCompany(id, validatedData);
+      const company = await storage.updateCompany(id, userId, validatedData);
       if (!company) {
         return res.status(404).json({ message: "Company not found" });
       }
@@ -111,7 +113,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.delete("/api/companies/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const success = await storage.deleteCompany(id);
+      const userId = (req as any).user.claims.sub;
+      const success = await storage.deleteCompany(id, userId);
       if (!success) {
         return res.status(404).json({ message: "Company not found" });
       }
