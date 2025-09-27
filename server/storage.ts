@@ -66,6 +66,12 @@ export interface IStorage {
     projectedIncome: number;
     pipelineStats: Record<ApplicationStatus, number>;
   }>;
+  getAnalyticsData(userId: string, timeRange: string): Promise<{
+    performanceData: any[];
+    tierAnalysis: any[];
+    marketAnalysis: any[];
+    monthlyTrends: any[];
+  }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -157,6 +163,12 @@ export class DatabaseStorage implements IStorage {
       .set(updates)
       .where(and(eq(companies.id, id), eq(companies.userId, userId)))
       .returning();
+    
+    // Invalidate analytics cache for user (company changes affect analytics)
+    if (company) {
+      cacheService.invalidateAnalyticsData(userId);
+    }
+    
     return company || undefined;
   }
 
@@ -164,6 +176,12 @@ export class DatabaseStorage implements IStorage {
     const result = await db
       .delete(companies)
       .where(and(eq(companies.id, id), eq(companies.userId, userId)));
+    
+    if ((result.rowCount ?? 0) > 0) {
+      // Invalidate analytics cache for user (company deletion affects analytics)
+      cacheService.invalidateAnalyticsData(userId);
+    }
+    
     return (result.rowCount ?? 0) > 0;
   }
 
@@ -453,6 +471,196 @@ export class DatabaseStorage implements IStorage {
     cacheService.setDashboardStats(userId, stats);
 
     return stats;
+  }
+
+  async getAnalyticsData(userId: string, timeRange: string): Promise<{
+    performanceData: any[];
+    tierAnalysis: any[];
+    marketAnalysis: any[];
+    monthlyTrends: any[];
+  }> {
+    // Check cache first
+    const cachedData = cacheService.getAnalyticsData(userId, timeRange);
+    if (cachedData) {
+      return cachedData as any;
+    }
+
+    console.log(`[ANALYTICS] Computing analytics data for user ${userId}, timeRange: ${timeRange}`);
+
+    // Calculate time bounds based on timeRange
+    const now = new Date();
+    let startDate: Date;
+    
+    switch (timeRange) {
+      case '3months':
+        startDate = new Date(now.getTime() - 3 * 30 * 24 * 60 * 60 * 1000);
+        break;
+      case '6months':
+        startDate = new Date(now.getTime() - 6 * 30 * 24 * 60 * 60 * 1000);
+        break;
+      case '1year':
+        startDate = new Date(now.getTime() - 12 * 30 * 24 * 60 * 60 * 1000);
+        break;
+      default:
+        startDate = new Date(now.getTime() - 6 * 30 * 24 * 60 * 60 * 1000); // Default 6 months
+    }
+
+    // Get applications within time range
+    const applicationsData = await db
+      .select({
+        id: applications.id,
+        status: applications.status,
+        applicationDate: applications.applicationDate,
+        interviewDate: applications.interviewDate,
+        hourlyRate: applications.hourlyRate,
+        company: companies,
+      })
+      .from(applications)
+      .leftJoin(companies, eq(applications.companyId, companies.id))
+      .where(
+        and(
+          eq(applications.userId, userId),
+          gte(applications.applicationDate, startDate)
+        )
+      )
+      .orderBy(applications.applicationDate);
+
+    // Calculate performance data (monthly aggregation)
+    const performanceData = this.calculateMonthlyPerformance(applicationsData);
+
+    // Calculate tier analysis
+    const tierAnalysis = this.calculateTierAnalysis(applicationsData);
+
+    // Calculate market analysis 
+    const marketAnalysis = this.calculateMarketAnalysis(applicationsData);
+
+    // Calculate monthly trends
+    const monthlyTrends = this.calculateMonthlyTrends(applicationsData);
+
+    const analyticsData = {
+      performanceData,
+      tierAnalysis,
+      marketAnalysis,
+      monthlyTrends,
+    };
+
+    // Cache the computed analytics
+    cacheService.setAnalyticsData(userId, timeRange, analyticsData);
+
+    return analyticsData;
+  }
+
+  private calculateMonthlyPerformance(applicationsData: any[]): any[] {
+    const monthlyData: { [key: string]: any } = {};
+
+    applicationsData.forEach(app => {
+      if (!app.applicationDate) return;
+      
+      const month = new Date(app.applicationDate).toLocaleDateString('en-US', { 
+        month: 'short', 
+        year: 'numeric' 
+      });
+      
+      if (!monthlyData[month]) {
+        monthlyData[month] = {
+          month,
+          applications: 0,
+          interviews: 0,
+          accepted: 0,
+          income: 0,
+        };
+      }
+      
+      monthlyData[month].applications++;
+      
+      if (app.status === 'interview' || app.status === 'accepted') {
+        monthlyData[month].interviews++;
+      }
+      
+      if (app.status === 'accepted') {
+        monthlyData[month].accepted++;
+        if (app.hourlyRate) {
+          monthlyData[month].income += parseFloat(app.hourlyRate) * 160; // Assume 160 hours/month
+        }
+      }
+    });
+
+    return Object.values(monthlyData).slice(-6); // Last 6 months
+  }
+
+  private calculateTierAnalysis(applicationsData: any[]): any[] {
+    const tierData: { [key: number]: any } = {};
+
+    applicationsData.forEach(app => {
+      if (!app.company?.tier) return;
+      
+      const tier = app.company.tier;
+      if (!tierData[tier]) {
+        tierData[tier] = {
+          tier: `Tier ${tier} ${tier === 1 ? '(Premium)' : tier === 2 ? '(Excellent)' : '(Solid)'}`,
+          applications: 0,
+          success: 0,
+          rate: 0,
+        };
+      }
+      
+      tierData[tier].applications++;
+      if (app.status === 'accepted') {
+        tierData[tier].success++;
+      }
+    });
+
+    // Calculate success rates
+    Object.values(tierData).forEach((tier: any) => {
+      tier.rate = tier.applications > 0 ? Math.round((tier.success / tier.applications) * 100) : 0;
+    });
+
+    return Object.values(tierData);
+  }
+
+  private calculateMarketAnalysis(applicationsData: any[]): any[] {
+    const marketData: { [key: string]: any } = {};
+
+    applicationsData.forEach(app => {
+      if (!app.company?.targetStudents) return;
+      
+      // Use first target student as primary market
+      const market = Array.isArray(app.company.targetStudents) 
+        ? app.company.targetStudents[0] 
+        : app.company.targetStudents;
+      
+      if (!marketData[market]) {
+        marketData[market] = {
+          market,
+          applications: 0,
+          success: 0,
+          totalPay: 0,
+          avgPay: 0,
+        };
+      }
+      
+      marketData[market].applications++;
+      if (app.status === 'accepted') {
+        marketData[market].success++;
+        if (app.hourlyRate) {
+          marketData[market].totalPay += parseFloat(app.hourlyRate);
+        }
+      }
+    });
+
+    // Calculate average pay
+    Object.values(marketData).forEach((market: any) => {
+      if (market.success > 0) {
+        market.avgPay = Math.round(market.totalPay / market.success);
+      }
+    });
+
+    return Object.values(marketData);
+  }
+
+  private calculateMonthlyTrends(applicationsData: any[]): any[] {
+    // Similar to performance data but with different aggregation
+    return this.calculateMonthlyPerformance(applicationsData);
   }
 
   // Goals methods implementation

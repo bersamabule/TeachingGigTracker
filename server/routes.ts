@@ -287,6 +287,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Analytics data route
+  app.get("/api/analytics", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req as any).user.claims.sub; // Authenticated user ID
+      const timeRange = (req.query.timeRange as string) || '6months';
+      const analyticsData = await storage.getAnalyticsData(userId, timeRange);
+      res.json(analyticsData);
+    } catch (error) {
+      console.error("Error fetching analytics data:", error);
+      res.status(500).json({ message: "Failed to fetch analytics data" });
+    }
+  });
+
   // Documents routes - protected
   app.get("/api/documents", isAuthenticated, async (req, res) => {
     try {
