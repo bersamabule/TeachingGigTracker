@@ -18,20 +18,20 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   
-  // Company methods - now user-scoped for multi-user performance
-  getUserCompanies(userId: string): Promise<Company[]>;
+  // Company methods - now user-scoped for multi-user performance with pagination
+  getUserCompanies(userId: string, limit?: number, offset?: number): Promise<Company[]>;
   getCompany(id: string, userId: string): Promise<Company | undefined>;
   createCompany(company: InsertCompany): Promise<Company>;
   updateCompany(id: string, userId: string, updates: Partial<InsertCompany>): Promise<Company | undefined>;
   deleteCompany(id: string, userId: string): Promise<boolean>;
   
-  // Application methods
-  getUserApplications(userId: string): Promise<ApplicationWithCompany[]>;
+  // Application methods with pagination
+  getUserApplications(userId: string, limit?: number, offset?: number): Promise<ApplicationWithCompany[]>;
   getApplication(id: string): Promise<Application | undefined>;
   createApplication(application: InsertApplication): Promise<Application>;
   updateApplication(id: string, updates: Partial<InsertApplication>): Promise<Application | undefined>;
   deleteApplication(id: string): Promise<boolean>;
-  getApplicationsByStatus(userId: string, status: ApplicationStatus): Promise<ApplicationWithCompany[]>;
+  getApplicationsByStatus(userId: string, status: ApplicationStatus, limit?: number, offset?: number): Promise<ApplicationWithCompany[]>;
   
   // Income projection methods
   getUserIncomeProjections(userId: string): Promise<IncomeProjection[]>;
@@ -102,12 +102,14 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  async getUserCompanies(userId: string): Promise<Company[]> {
+  async getUserCompanies(userId: string, limit: number = 50, offset: number = 0): Promise<Company[]> {
     return await db
       .select()
       .from(companies)
       .where(eq(companies.userId, userId))
-      .orderBy(desc(companies.priorityScore));
+      .orderBy(desc(companies.priorityScore))
+      .limit(limit)
+      .offset(offset);
   }
 
   async getCompany(id: string, userId: string): Promise<Company | undefined> {
@@ -142,7 +144,7 @@ export class DatabaseStorage implements IStorage {
     return (result.rowCount ?? 0) > 0;
   }
 
-  async getUserApplications(userId: string): Promise<ApplicationWithCompany[]> {
+  async getUserApplications(userId: string, limit: number = 50, offset: number = 0): Promise<ApplicationWithCompany[]> {
     return await db
       .select({
         id: applications.id,
@@ -157,6 +159,9 @@ export class DatabaseStorage implements IStorage {
         nextAction: applications.nextAction,
         hourlyRate: applications.hourlyRate,
         hoursPerWeek: applications.hoursPerWeek,
+        leadScore: applications.leadScore,
+        source: applications.source,
+        priority: applications.priority,
         createdAt: applications.createdAt,
         updatedAt: applications.updatedAt,
         company: companies,
@@ -164,7 +169,9 @@ export class DatabaseStorage implements IStorage {
       .from(applications)
       .leftJoin(companies, eq(applications.companyId, companies.id))
       .where(eq(applications.userId, userId))
-      .orderBy(desc(applications.updatedAt));
+      .orderBy(desc(applications.updatedAt))
+      .limit(limit)
+      .offset(offset);
   }
 
   async getApplication(id: string): Promise<Application | undefined> {
@@ -233,7 +240,7 @@ export class DatabaseStorage implements IStorage {
     return (result.rowCount ?? 0) > 0;
   }
 
-  async getApplicationsByStatus(userId: string, status: ApplicationStatus): Promise<ApplicationWithCompany[]> {
+  async getApplicationsByStatus(userId: string, status: ApplicationStatus, limit: number = 50, offset: number = 0): Promise<ApplicationWithCompany[]> {
     return await db
       .select({
         id: applications.id,
@@ -248,6 +255,9 @@ export class DatabaseStorage implements IStorage {
         nextAction: applications.nextAction,
         hourlyRate: applications.hourlyRate,
         hoursPerWeek: applications.hoursPerWeek,
+        leadScore: applications.leadScore,
+        source: applications.source,
+        priority: applications.priority,
         createdAt: applications.createdAt,
         updatedAt: applications.updatedAt,
         company: companies,
@@ -255,7 +265,9 @@ export class DatabaseStorage implements IStorage {
       .from(applications)
       .leftJoin(companies, eq(applications.companyId, companies.id))
       .where(and(eq(applications.userId, userId), eq(applications.status, status)))
-      .orderBy(desc(applications.updatedAt));
+      .orderBy(desc(applications.updatedAt))
+      .limit(limit)
+      .offset(offset);
   }
 
   async getUserIncomeProjections(userId: string): Promise<IncomeProjection[]> {

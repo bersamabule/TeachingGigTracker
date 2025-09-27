@@ -75,8 +75,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/companies", isAuthenticated, async (req, res) => {
     try {
       const userId = (req as any).user.claims.sub;
-      const companies = await storage.getUserCompanies(userId);
-      res.json(companies);
+      const limit = Math.min(parseInt(req.query.limit as string) || 50, 100); // Max 100 per page
+      const offset = parseInt(req.query.offset as string) || 0;
+      
+      const companies = await storage.getUserCompanies(userId, limit, offset);
+      res.json({
+        data: companies,
+        pagination: {
+          limit,
+          offset,
+          hasMore: companies.length === limit
+        }
+      });
     } catch (error) {
       console.error("Error fetching companies:", error);
       res.status(500).json({ message: "Failed to fetch companies" });
@@ -85,7 +95,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/companies", isAuthenticated, async (req, res) => {
     try {
-      const validatedData = insertCompanySchema.parse(req.body);
+      const userId = (req as any).user.claims.sub; // Get authenticated user ID
+      const validatedData = insertCompanySchema.parse({
+        ...req.body,
+        userId // Force userId from authentication context - SECURITY FIX
+      });
       const company = await storage.createCompany(validatedData);
       res.status(201).json(company);
     } catch (error) {
@@ -98,7 +112,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { id } = req.params;
       const userId = (req as any).user.claims.sub;
-      const validatedData = insertCompanySchema.partial().parse(req.body);
+      
+      // Strip userId from request body and validate - SECURITY FIX
+      const { userId: _, ...requestBody } = req.body;
+      const validatedData = insertCompanySchema.partial().parse(requestBody);
+      
       const company = await storage.updateCompany(id, userId, validatedData);
       if (!company) {
         return res.status(404).json({ message: "Company not found" });
@@ -128,17 +146,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Applications routes - protected
   app.get("/api/applications", isAuthenticated, async (req, res) => {
     try {
-      // Get authenticated user ID from JWT claims
       const userId = (req as any).user.claims.sub;
       const { status } = req.query;
+      const limit = Math.min(parseInt(req.query.limit as string) || 50, 100); // Max 100 per page
+      const offset = parseInt(req.query.offset as string) || 0;
       
       let applications;
       if (status && typeof status === 'string') {
-        applications = await storage.getApplicationsByStatus(userId, status as ApplicationStatus);
+        applications = await storage.getApplicationsByStatus(userId, status as ApplicationStatus, limit, offset);
       } else {
-        applications = await storage.getUserApplications(userId);
+        applications = await storage.getUserApplications(userId, limit, offset);
       }
-      res.json(applications);
+      
+      res.json({
+        data: applications,
+        pagination: {
+          limit,
+          offset,
+          hasMore: applications.length === limit
+        }
+      });
     } catch (error) {
       console.error("Error fetching applications:", error);
       res.status(500).json({ message: "Failed to fetch applications" });
